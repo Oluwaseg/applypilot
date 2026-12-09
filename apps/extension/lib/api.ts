@@ -6,7 +6,9 @@ import {
 } from "@applypilot/constants";
 import type {
   ApiErrorBody,
+  DocumentDto,
   RegisterWorkspaceResponse,
+  ScanResultDto,
   StatusResponse,
   WorkspaceDto,
 } from "@applypilot/shared-types";
@@ -16,7 +18,7 @@ interface RequestOptions extends RequestInit {
   timeoutMs?: number;
 }
 
-interface RequestResult<T> {
+export interface RequestResult<T> {
   ok: boolean;
   status: number;
   data?: T;
@@ -135,6 +137,62 @@ export async function registerWorkspace(name: string): Promise<StatusResponse> {
 
   await cacheWorkspace(result.data.workspace);
   return { status: "connected", workspace: result.data.workspace, apiOrigin };
+}
+
+async function authed<T>(path: string, init: RequestInit = {}): Promise<RequestResult<T>> {
+  const token = await getToken();
+  if (!token) {
+    return { ok: false, status: 401, error: "This profile has no workspace token yet" };
+  }
+  return request<T>(path, { ...init, token });
+}
+
+export function setFolder(rootPath: string): Promise<RequestResult<WorkspaceDto>> {
+  return authed<WorkspaceDto>("/workspaces/me/folder", {
+    method: "PUT",
+    body: JSON.stringify({ rootPath }),
+  });
+}
+
+export function listDocuments(): Promise<RequestResult<{ items: DocumentDto[] }>> {
+  return authed<{ items: DocumentDto[] }>("/documents", { method: "GET" });
+}
+
+export function scanDocuments(): Promise<RequestResult<ScanResultDto>> {
+  return authed<ScanResultDto>("/documents/scan", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function updateDocumentOverride(
+  id: string,
+  override: Record<string, unknown>,
+): Promise<RequestResult<DocumentDto>> {
+  return authed<DocumentDto>(`/documents/${encodeURIComponent(id)}/override`, {
+    method: "PATCH",
+    body: JSON.stringify({ override }),
+  });
+}
+
+export function mergeDocuments(
+  keepId: string,
+  otherId: string,
+): Promise<RequestResult<DocumentDto>> {
+  return authed<DocumentDto>("/documents/merge", {
+    method: "POST",
+    body: JSON.stringify({ keepId, otherId }),
+  });
+}
+
+export function splitDocument(
+  id: string,
+  format: "PDF" | "DOCX",
+): Promise<RequestResult<DocumentDto>> {
+  return authed<DocumentDto>(`/documents/${encodeURIComponent(id)}/split`, {
+    method: "POST",
+    body: JSON.stringify({ format }),
+  });
 }
 
 export interface PageAccessResult {

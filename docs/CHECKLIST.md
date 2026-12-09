@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 22/30 verified · 8 awaiting browser smoke test · M1 0% · M2 0% · M3 0% · M4 0% · M5 0% · M6 0%
-**MVP (M0–M5):** 22 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 24/29 verified · 5 awaiting browser UI pass · M2 0% · M3 0% · M4 0% · M5 0% · M6 0%
+**MVP (M0–M5):** 51 / 125
 
 ---
 
@@ -33,8 +33,8 @@ Rules:
 - [x] Server refuses to connect from LAN *(bound to 127.0.0.1; confirmed with `ss`)*
 
 ### Workspace handshake
-- [~] Extension generates a 32-byte token on first run per profile *(implemented, needs browser check)*
-- [~] Token stored in `chrome.storage.local` *(implemented, needs browser check)*
+- [x] Extension generates a 32-byte token on first run per profile *(verified: workspace created from popup)*
+- [x] Token stored in `chrome.storage.local` *(verified: workspace registered/resolved in this profile)*
 - [x] `POST /api/v1/workspaces` stores `sha256(token)` + display name
 - [x] `GET /api/v1/workspaces/me` resolves token → workspace
 - [x] Missing token → 401
@@ -43,9 +43,9 @@ Rules:
 - [x] No endpoint accepts `workspaceId` from the request body
 
 ### Extension shell
-- [~] WXT + React + TS builds and loads unpacked in Chrome *(build verified, load not yet)*
+- [x] WXT + React + TS builds and loads unpacked in Chrome
 - [x] Background service worker entrypoint present
-- [~] Popup shell renders and shows workspace name *(built, not visually verified)*
+- [x] Popup shell renders and shows workspace name *(verified: "Talib Sanni" shown)*
 - [~] Options page shell renders *(built, not visually verified)*
 - [~] Content script injects on demand via `activeTab` + `scripting` *(implemented as inline `executeScript`, needs browser check)*
 - [~] Popup shows a clear "service offline" state when the server is down *(implemented, needs browser check)*
@@ -64,42 +64,48 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 ## M1 — Documents and parsing
 
 ### Scanner
-- [ ] Configure `rootPath` from the options UI
-- [ ] Scan returns files without recursing outside the root
-- [ ] `.pdf` and `.docx` recognised; others ignored with a count shown
-- [ ] Exact-stem pairing creates one Document per resume
-- [ ] Fuzzy-stem fallback catches inconsistent naming
-- [ ] Content-similarity fallback proposes pairs
-- [ ] Low-confidence pairs require manual confirmation
-- [ ] Manual merge and split available
-- [ ] Cache keyed by path + mtime + size
-- [ ] Editing one file re-parses only that file
+- [~] Configure `rootPath` from the options UI *(UI built, needs browser check)*
+- [x] Scan returns files without recursing outside the root *(nested folder ignored: 2 files scanned, 1 doc)*
+- [~] `.pdf` and `.docx` recognised; others ignored with a count shown *(`ignored` returned by API and shown in scan summary; UI not visually checked)*
+- [x] Exact-stem pairing creates one Document per resume *(7 real files → 4 documents)*
+- [x] Fuzzy-stem fallback catches inconsistent naming *("Kokou Egbewatt SRE" + "…SRE_final" → one doc)*
+- [x] Content-similarity fallback proposes pairs *("MLOps" + "ML Engineer" → one doc, confidence 1.0)*
+- [x] Low-confidence pairs require manual confirmation *(0.75 stem pair flagged `needsReview`)*
+- [~] Manual merge and split available *(API verified end-to-end; controls built, UI not visually checked)*
+- [x] Cache keyed by path + mtime + size *(versions store per-format path/mtime/size)*
+- [x] Editing one file re-parses only that file *(touch one DOCX → 1 updated, 3 unchanged)*
 
 ### Extraction and parsing
-- [ ] PDF text extraction works on the real client PDFs (no OCR needed)
-- [ ] DOCX text extraction works
-- [ ] Parser emits the full `ResumeProfile` shape
-- [ ] Parse output validated with Zod; invalid output → `FAILED`
-- [ ] Name, email, phone, location extracted correctly on all 4 real resumes
-- [ ] Links (LinkedIn, GitHub) extracted
-- [ ] Work authorization captured when present
-- [ ] Headline captured; `targetRoles` derived from headline + filename
-- [ ] Skills kept grouped by their original categories
-- [ ] Experience entries have title, company, location, dates, bullets
-- [ ] `end` is `null` for "Present"
-- [ ] Education and languages captured
-- [ ] `derived.totalYears` computed, not parsed from prose
-- [ ] Missing sections become empty arrays, never `null`
+- [x] PDF text extraction works on the real client PDFs (no OCR needed)
+- [x] DOCX text extraction works
+- [x] Parser emits the full `ResumeProfile` shape
+- [x] Parse output validated with Zod; invalid output → `FAILED` *(validated at parse boundary; extraction/parse failures become `FAILED`)*
+- [x] Name, email, phone, location extracted correctly on all 4 real resumes
+- [x] Links (LinkedIn, GitHub) extracted *(text links, plus PDF link annotations when only the label is visible)*
+- [x] Work authorization captured when present
+- [x] Headline captured; `targetRoles` derived from headline + filename
+- [x] Skills kept grouped by their original categories *(10–11 groups per resume)*
+- [x] Experience entries have title, company, location, dates, bullets *(6 roles, 1–7 bullets each, on all 4)*
+- [x] `end` is `null` for "Present"
+- [x] Education and languages captured *(both languages, degree, field, location)*
+- [x] `derived.totalYears` computed, not parsed from prose *(11.3 years from merged date ranges)*
+- [x] Missing sections become empty arrays, never `null`
 
 ### Display and drift
-- [ ] Options UI lists documents with parse status
-- [ ] Manual field corrections persist without re-parsing the file
-- [ ] DOCX/PDF pair with differing text → `DRIFTED` and a visible warning
-- [ ] A corrupt file shows `FAILED` and does not block its siblings
-- [ ] Folder moved or missing → workspace flagged, no partial results
+- [~] Options UI lists documents with parse status *(built, needs browser check)*
+- [x] Manual field corrections persist without re-parsing the file *(override survived a rescan)*
+- [~] DOCX/PDF pair with differing text → `DRIFTED` and a visible warning *(backend verified; warning built, UI not visually checked)*
+- [x] A corrupt file shows `FAILED` and does not block its siblings
+- [x] Folder moved or missing → workspace flagged, no partial results *(400 `FOLDER_NOT_FOUND`, document list unchanged)*
 
 **M1 done when:** the real Kokou folder yields 4 documents, all parse correctly, and a
 second profile's folder stays fully separate.
+
+**Status 9 Dec 2026:** done and verified against the real folder — 7 files → 4 documents,
+all `PARSED`, identical identity/experience across the three tailored pairs, and the lone
+PDF's inline-date layout parsed correctly. A second workspace scanning a different folder
+left the first workspace's documents untouched. Empty folder is refused rather than
+clearing the cache. The 5 `[~]` items need one pass through the options page in Chrome.
 
 ---
 

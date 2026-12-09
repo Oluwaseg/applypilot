@@ -17,6 +17,7 @@ model Workspace {
   updatedAt  DateTime  @updatedAt
 
   settings WorkspaceSettings?
+  documents Document[]
 
   @@index([archivedAt])
 }
@@ -33,4 +34,60 @@ model WorkspaceSettings {
   updatedAt       DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  kind           String   @default("RESUME")
+  baseName       String
+  sourcePath     String
+  pdfPath        String?
+  docxPath       String?
+  contentHash    String?
+  mtime          BigInt
+  size           Int
+  parseStatus    String   @default("PENDING")
+  parseError     String?
+  needsReview    Boolean  @default(false)
+  pairConfidence Float?
+  overrideJson   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  DocumentVersion[]
+
+  @@unique([workspaceId, baseName])
+  @@index([workspaceId, parseStatus])
+}
+
+model DocumentVersion {
+  id                    String   @id @default(cuid())
+  documentId            String
+  label                 String   @default("base")
+  path                  String
+  format                String
+  isOriginal            Boolean  @default(true)
+  mtime                 BigInt?
+  size                  Int?
+  generatedFromVersionId String?
+  jobId                 String?
+  createdAt             DateTime @default(now())
+
+  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  profile  ResumeProfile?
+
+  @@unique([documentId, format])
+  @@index([documentId])
+}
+
+model ResumeProfile {
+  id                String   @id @default(cuid())
+  documentVersionId String   @unique
+  parserVersion     String
+  json              String
+  parsedAt          DateTime @default(now())
+
+  version DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
 }

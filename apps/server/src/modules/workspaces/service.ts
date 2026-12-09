@@ -1,5 +1,6 @@
-import type { RegisterWorkspaceResponse } from "@applypilot/shared-types";
+import type { RegisterWorkspaceResponse, WorkspaceDto } from "@applypilot/shared-types";
 import { prisma } from "../../db/prisma.js";
+import { assertDirectory } from "../../lib/directory.js";
 import { hashToken, hashesMatch } from "../../lib/token.js";
 import { badRequest, unauthorized } from "../../lib/errors.js";
 import { toWorkspaceDto } from "./dto.js";
@@ -39,4 +40,15 @@ export async function registerWorkspace(
   });
 
   return { created: true, workspace: toWorkspaceDto(created) };
+}
+
+/** Stores a validated absolute folder as this workspace's resume source. */
+export async function setRootPath(workspaceId: string, rootPath: string): Promise<WorkspaceDto> {
+  const resolved = await assertDirectory(rootPath);
+  const updated = await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: { rootPath: resolved },
+    include: { settings: true },
+  });
+  return toWorkspaceDto(updated);
 }

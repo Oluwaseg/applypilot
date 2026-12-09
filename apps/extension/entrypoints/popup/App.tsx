@@ -127,7 +127,7 @@ export default function App() {
               </div>
               <div>
                 <dt>Resume folder</dt>
-                <dd>{status.workspace.rootPath ? "configured" : "M1"}</dd>
+                <dd>{status.workspace.rootPath ? "configured" : "not set"}</dd>
               </div>
             </dl>
           </section>

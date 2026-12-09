@@ -45,6 +45,12 @@ export const MESSAGES = {
   getStatus: "workspace/get-status",
   register: "workspace/register",
   testPageAccess: "page/test-access",
+  documentsList: "documents/list",
+  documentsScan: "documents/scan",
+  folderSet: "workspace/set-folder",
+  documentOverride: "documents/override",
+  documentsMerge: "documents/merge",
+  documentSplit: "documents/split",
 } as const;
 
 /**

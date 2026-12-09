@@ -1,9 +1,13 @@
 import { Router } from "express";
-import { RegisterWorkspaceSchema, WorkspaceTokenSchema } from "@applypilot/validators";
+import {
+  ConfigureFolderSchema,
+  RegisterWorkspaceSchema,
+  WorkspaceTokenSchema,
+} from "@applypilot/validators";
 import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
 import { requireWorkspace } from "../../middleware/workspace.js";
 import { badRequest } from "../../lib/errors.js";
-import { registerWorkspace } from "./service.js";
+import { registerWorkspace, setRootPath } from "./service.js";
 import { toWorkspaceDto } from "./dto.js";
 
 export const workspacesRouter = Router();
@@ -26,4 +30,13 @@ workspacesRouter.post("/", async (req, res, next) => {
 
 workspacesRouter.get("/me", requireWorkspace, (req, res) => {
   res.json(toWorkspaceDto(req.workspace!));
+});
+
+workspacesRouter.put("/me/folder", requireWorkspace, async (req, res, next) => {
+  try {
+    const body = ConfigureFolderSchema.parse(req.body ?? {});
+    res.json(await setRootPath(req.workspace!.id, body.rootPath));
+  } catch (error) {
+    next(error);
+  }
 });

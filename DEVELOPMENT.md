@@ -51,29 +51,42 @@ model: one profile, one workspace. Do not copy the `.output` folder into a share
 location and expect isolation — the token lives in `chrome.storage.local`, which
 Chrome scopes per profile.
 
-## Smoke test (M0)
+## Smoke test (M1 — documents)
 
-1. Start the service.
-2. Load the extension in Chrome profile A.
-3. Open the popup, enter a client name, click **Create workspace**.
-4. Confirm the popup shows the client name, a workspace id and `Daily limit 5`.
-5. Click **Test current page** — it should report the tab's title and URL.
-6. Repeat steps 1–5 in Chrome profile B with a different name.
-7. Confirm each profile shows only its own workspace.
-8. Stop the service and reopen the popup — it must show **Local service offline**,
-   not a stale success.
-9. Restart the service and click **Refresh** — it must reconnect.
+1. Open Settings from the popup footer.
+2. In **Resume folder**, enter the absolute path to the client's folder, e.g.
+   `/home/oluwaseg/Documents/Kokou`, and click **Save & scan**.
+3. Expect `7 files → 4 resumes` for the Kokou folder, with no failures.
+4. Each resume shows `Parsed`, its PDF/DOCX chips, name, email, location,
+   headline, role count and skill group count.
+5. Click **Fix fields** on one resume, change a value, save, then **Scan**. The
+   correction must survive and the scan should report `4 unchanged`.
+6. Wrongly paired pair? Open **Pairing tools** → split one side; then merge it back.
+7. Stop the service and reopen Settings — it must show **Service offline** rather
+   than stale data.
 
-## API surface (M0)
+## API surface
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/api/v1/health` | none | Liveness |
 | POST | `/api/v1/workspaces` | `X-Workspace-Token` | Register this profile's workspace (idempotent) |
 | GET | `/api/v1/workspaces/me` | `X-Workspace-Token` | Resolve the current workspace |
+| PUT | `/api/v1/workspaces/me/folder` | `X-Workspace-Token` | Validate and store the resume folder |
+| GET | `/api/v1/documents` | `X-Workspace-Token` | List cached resumes |
+| POST | `/api/v1/documents/scan` | `X-Workspace-Token` | Scan the configured folder |
+| GET | `/api/v1/documents/:id` | `X-Workspace-Token` | One resume |
+| PATCH | `/api/v1/documents/:id/override` | `X-Workspace-Token` | Store manual corrections |
+| POST | `/api/v1/documents/merge` | `X-Workspace-Token` | Merge two cached resumes |
+| POST | `/api/v1/documents/:id/split` | `X-Workspace-Token` | Split out one file format |
 
 A token is 32 random bytes, base64url, 43 characters. The service stores only
 `sha256(token)`.
+
+Scans are non-recursive, read only `.pdf` and `.docx`, and refuse to run on an empty
+folder rather than clearing the cache. Cache freshness is per file: path, mtime and
+size. A DOCX/PDF pair whose texts diverge below 0.995 token similarity becomes
+`DRIFTED` and is surfaced with a warning.
 
 ## Useful commands
 
@@ -105,5 +118,5 @@ permission (it is declared in `wxt.config.ts`; rebuild after changing it).
 
 ## Not implemented yet
 
-M0 covers the handshake only. Resume folders, parsing, job capture, matching,
-autofill and submission arrive in M1–M5. See `docs/CHECKLIST.md`.
+M0 and M1 cover the handshake, resume folder scanning and parsing. Job capture,
+matching, autofill and submission arrive in M2–M5. See `docs/CHECKLIST.md`.

@@ -6,6 +6,7 @@ import { requestLogger } from "./middleware/logging.js";
 import { errorHandler } from "./middleware/error.js";
 import { healthRouter } from "./modules/health/router.js";
 import { workspacesRouter } from "./modules/workspaces/router.js";
+import { documentsRouter } from "./modules/documents/router.js";
 
 function isAllowedOrigin(origin: string | undefined): boolean {
   // Non-browser clients (curl, tests) send no Origin header.
@@ -36,6 +37,7 @@ export function createApp() {
 
   app.use(`${API_BASE_PATH}/health`, healthRouter);
   app.use(`${API_BASE_PATH}/workspaces`, workspacesRouter);
+  app.use(`${API_BASE_PATH}/documents`, documentsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({

@@ -6,6 +6,27 @@ Format: ID · date · decision · context · consequences.
 
 ---
 
+## ADR-011 · 2026-12-09 · One Document per logical resume; drift is text-based
+
+**Decision:** A resume folder is grouped into `Document` records. Pairing runs exact
+stem → fuzzy stem (manual review below 0.85) → content similarity (always manual
+review). Each `DocumentVersion` stores its own path, mtime and size, and the most
+recently edited file is the canonical text. A pair whose texts fall below 0.995 token
+similarity is marked `DRIFTED`. PDF hyperlinks are read from annotations, not visible
+text.
+
+**Context:** Seven real files are four logical resumes, and tailored variants share
+most of their words. A 0.92 drift threshold failed to notice a DOCX swapped for a
+different tailored version (0.967 similarity); true pairs score ≈0.998. Caching one
+mtime per document missed edits to the other half of a pair.
+
+**Consequences:** Cache invalidation is per format, so editing one file re-parses one
+document. A slightly edited DOCX may remain under the drift threshold until a
+substantive change or a rescan with a regenerated PDF. Pairing is reversible in the UI
+because heuristics will sometimes be wrong. No AI is involved in M1.
+
+---
+
 ## ADR-010 · 2026-12-09 · MVP boundary is M0–M5
 
 **Decision:** The MVP ends at verified submission and tracking. Limits, reporting,

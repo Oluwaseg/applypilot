@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { MESSAGES } from "@applypilot/constants";
-import type { StatusResponse } from "@applypilot/shared-types";
+import type { StatusResponse, WorkspaceDto } from "@applypilot/shared-types";
 import { getApiOrigin, getToken, setApiOrigin } from "../../lib/api";
+import DocumentsPanel from "./DocumentsPanel";
 
 function send<T>(message: unknown): Promise<T> {
   return chrome.runtime.sendMessage(message) as Promise<T>;
@@ -36,6 +37,14 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, []);
+
+  function handleWorkspace(workspace: WorkspaceDto) {
+    setStatus((current) =>
+      current
+        ? { ...current, status: "connected", workspace, error: undefined }
+        : { status: "connected", workspace, apiOrigin: origin },
+    );
+  }
 
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
@@ -134,13 +143,9 @@ export default function App() {
         </p>
       </section>
 
-      <section className="card">
-        <h2>Resume folder</h2>
-        <p className="muted">
-          Folder configuration arrives in M1. For now this workspace has no folder
-          attached.
-        </p>
-      </section>
+      {status?.status === "connected" && status.workspace && (
+        <DocumentsPanel workspace={status.workspace} onWorkspace={handleWorkspace} />
+      )}
 
       <footer>
         <button className="ghost" onClick={() => void refresh()}>

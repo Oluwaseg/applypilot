@@ -1,3 +1,5 @@
+import type { ResumeProfile } from "@applypilot/validators";
+
 export interface WorkspaceSettingsDto {
   dailyLimit: number;
   requireApproval: boolean;
@@ -46,4 +48,42 @@ export interface PageSnapshot {
 export interface RegisterWorkspaceResponse {
   created: boolean;
   workspace: WorkspaceDto;
+}
+
+export type ParseStatus = "PENDING" | "PARSED" | "FAILED" | "DRIFTED";
+
+export interface DocumentVersionDto {
+  id: string;
+  label: string;
+  format: "PDF" | "DOCX";
+  path: string;
+  isOriginal: boolean;
+}
+
+export interface DocumentDto {
+  id: string;
+  baseName: string;
+  parseStatus: ParseStatus;
+  parseError: string | null;
+  needsReview: boolean;
+  pairConfidence: number | null;
+  pdfPath: string | null;
+  docxPath: string | null;
+  mtime: number;
+  size: number;
+  updatedAt: string;
+  profile: ResumeProfile | null;
+  versions: DocumentVersionDto[];
+}
+
+export interface ScanResultDto {
+  scannedFiles: number;
+  ignored: number;
+  documents: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  failed: number;
+  drifted: number;
+  items: DocumentDto[];
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Local-first job application assistant",
   "scripts": {
-    "build:packages": "pnpm --filter @applypilot/constants build && pnpm --filter @applypilot/shared-types build && pnpm --filter @applypilot/validators build",
+    "build:packages": "pnpm --filter @applypilot/constants build && pnpm --filter @applypilot/validators build && pnpm --filter @applypilot/shared-types build",
     "dev:server": "pnpm --filter @applypilot/server dev",
     "dev:extension": "pnpm --filter @applypilot/extension dev",
     "build:server": "pnpm --filter @applypilot/server build",
