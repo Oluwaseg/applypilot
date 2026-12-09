@@ -1,0 +1,149 @@
+# ApplyPilot — Decision Log
+
+*Append-only. Each entry records what changed and why. Newest at the top.*
+
+Format: ID · date · decision · context · consequences.
+
+---
+
+## ADR-010 · 2026-12-09 · MVP boundary is M0–M5
+
+**Decision:** The MVP ends at verified submission and tracking. Limits, reporting,
+the second adapter and hardening are M6, deliberately outside the MVP.
+
+**Context:** The feature list kept growing (tailoring, batch runs, dashboards). Adding
+them before the core loop works would delay the only thing that proves the idea.
+
+**Consequences:** Tailoring is explicitly deferred even though it was requested early.
+The core loop must be end-to-end usable before any of it is revisited.
+
+---
+
+## ADR-009 · 2026-12-09 · Resume matching is deterministic; the LLM is a parser
+
+**Decision:** The score is arithmetic over parsed resume data and extracted job
+requirements. The LLM extracts requirements and normalises aliases; it never returns
+the score.
+
+**Context:** "AI says 88%" is unstable between runs and unexplainable to the user.
+You asked for an 80–85% threshold you could act on.
+
+**Consequences:** We must maintain a skill vocabulary and keep the parser honest.
+In exchange, scores are reproducible and every point is attributable to a requirement.
+Bands are advisory; the top 3 are always shown.
+
+---
+
+## ADR-008 · 2026-12-09 · Human approval before every submission in v1
+
+**Decision:** No automatic submission path ships in v1, not even a hidden flag.
+
+**Context:** Browser automation is unreliable, and the cost of a wrong application is
+a client relationship. A confirmation that cannot be verified must never be reported
+as success.
+
+**Consequences:** The approval gate and the evidence-based `SUBMITTED` rule are core,
+not optional. Autonomous mode becomes a later, separately designed feature.
+
+---
+
+## ADR-007 · 2026-12-09 · First adapter is Greenhouse; targets are ATS pages
+
+**Decision:** Build the generic extractor plus a Greenhouse adapter, operating on
+employer application pages. Job boards are discovery surfaces we do not automate.
+
+**Context:** Jobright (and similar) redirect to the employer's own ATS, so a "Jobright
+adapter" would automate almost nothing. Workday needs accounts and multi-step flows.
+Greenhouse forms are single-page, static and common.
+
+**Consequences:** You keep finding jobs the way you already do and open the listing.
+One adapter covers many real jobs. Workday is a later, separate effort. LinkedIn and
+Indeed Easy Apply are out of scope for v1.
+
+---
+
+## ADR-006 · 2026-12-09 · Resumes are read from per-client folders on disk
+
+**Decision:** Each workspace points at an existing folder. The service scans, pairs
+DOCX/PDF, parses once, and caches. Originals are immutable; tailored output goes to
+`tailored/` as new versions.
+
+**Context:** Real usage: client folders already exist, mostly PDF, sometimes both
+formats. Re-uploading into the extension would duplicate data and lose the folder as
+the source of truth.
+
+**Consequences:** The service needs filesystem access and must confine reads to the
+configured root. Pairing heuristics are required because filenames are inconsistent
+(one real file follows a different naming convention). Drift between paired formats
+must be surfaced, not silently resolved.
+
+---
+
+## ADR-005 · 2026-12-09 · Free-LLM Router is a swappable provider, not a dependency
+
+**Decision:** All AI goes through an `AIProvider` interface backed by the Free-LLM
+Router's OpenAI-compatible endpoint. The product must work with AI disabled.
+
+**Context:** Free inference is quota-limited, variable, and cloud-based despite the
+local router. Treating it as required would make the tool fragile and would block
+basic features on someone else's availability.
+
+**Consequences:** Capture, dedupe, rules-only matching, known-field autofill and
+tracking have no AI dependency. Provider credentials stay server-side. Prompts are
+minimised and client data leaving the machine is disclosed per workspace.
+
+---
+
+## ADR-004 · 2026-12-09 · One local service, workspace-scoped by token
+
+**Decision:** Single Express + SQLite service. Every client-owned row carries
+`workspaceId`, resolved from a per-Chrome-profile token, never from a request field.
+
+**Context:** Option B was chosen over an extension-only design because the service is
+what makes folder access, parsing, durable history and future batch work possible.
+
+**Consequences:** Isolation is enforced in application code, so the query layer must
+make unscoped access impossible rather than merely discouraged. One database file
+holds all clients; if that becomes unacceptable, the escape hatch is one SQLite file
+per workspace behind the same schema.
+
+---
+
+## ADR-003 · 2026-12-09 · Tenancy is the Chrome profile, not an in-app candidate record
+
+**Decision:** One Chrome profile = one client workspace. Remove the candidate
+switcher, the "active candidate" concept, and multi-candidate UI from the design.
+
+**Context:** Real workflow: each client already lives in their own Chrome profile with
+their own sessions and folder. A shared candidate dashboard added complexity and a
+class of cross-client mistakes without adding value.
+
+**Consequences:** `chrome.storage.local` gives per-profile persistence for free. The
+backend still models workspaces explicitly so a dashboard or hosted version remains
+possible. Supersedes the earlier multi-candidate-in-one-workspace design.
+
+---
+
+## ADR-002 · 2026-12-09 · Submission is gated; status is evidence-based
+
+**Decision:** An application is `SUBMITTED` only when the service observes
+confirmation evidence. Clicking submit is not evidence.
+
+**Context:** Filled ≠ submitted. Partially completed applications must not be counted
+against limits or reported as work done.
+
+**Consequences:** Every adapter needs a success signal. Unknown confirmation means
+`NEEDS_ATTENTION`, which is a visible queue, not a silent assumption.
+
+---
+
+## ADR-001 · 2026-12-09 · Local-first, single machine, no hosted backend
+
+**Decision:** Everything runs on the user's machine: extension, service, SQLite,
+Free-LLM router. No cloud database, no accounts, no multi-user auth.
+
+**Context:** Single VA, a handful of clients, sensitive documents, no revenue yet.
+
+**Consequences:** No hosting cost or auth surface. The design keeps the service as a
+clean seam in case a hosted version is ever justified. Privacy depends on the machine
+and on which inference provider the router selects.

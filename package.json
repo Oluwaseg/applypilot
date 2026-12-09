@@ -1,0 +1,16 @@
+{
+  "name": "applypilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first job application assistant",
+  "scripts": {
+    "build:packages": "pnpm --filter @applypilot/constants build && pnpm --filter @applypilot/shared-types build && pnpm --filter @applypilot/validators build",
+    "dev:server": "pnpm --filter @applypilot/server dev",
+    "dev:extension": "pnpm --filter @applypilot/extension dev",
+    "build:server": "pnpm --filter @applypilot/server build",
+    "build:extension": "pnpm --filter @applypilot/extension build",
+    "build": "pnpm build:packages && pnpm build:server",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

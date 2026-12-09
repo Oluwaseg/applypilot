@@ -1,0 +1,29 @@
+import { Router } from "express";
+import { RegisterWorkspaceSchema, WorkspaceTokenSchema } from "@applypilot/validators";
+import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
+import { requireWorkspace } from "../../middleware/workspace.js";
+import { badRequest } from "../../lib/errors.js";
+import { registerWorkspace } from "./service.js";
+import { toWorkspaceDto } from "./dto.js";
+
+export const workspacesRouter = Router();
+
+workspacesRouter.post("/", async (req, res, next) => {
+  try {
+    const headerToken = req.header(WORKSPACE_TOKEN_HEADER);
+    const token = WorkspaceTokenSchema.safeParse(headerToken);
+    if (!token.success) {
+      throw badRequest("Missing or malformed workspace token");
+    }
+
+    const body = RegisterWorkspaceSchema.parse(req.body ?? {});
+    const result = await registerWorkspace(token.data, body.name);
+    res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.get("/me", requireWorkspace, (req, res) => {
+  res.json(toWorkspaceDto(req.workspace!));
+});
