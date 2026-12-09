@@ -14,9 +14,13 @@ const STATUS_LABEL: Record<DocumentDto["parseStatus"], string> = {
   PENDING: "Pending",
 };
 
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
 function summary(result: ScanResultDto): string {
   const parts = [
-    `${result.scannedFiles} files → ${result.documents} resumes`,
+    `${plural(result.scannedFiles, "file")} → ${plural(result.documents, "resume")}`,
     `${result.created} new`,
     `${result.updated} updated`,
     `${result.unchanged} unchanged`,
@@ -106,7 +110,7 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
     <section className="card">
       <div className="row between">
         <h2>Resume folder</h2>
-        <span className="muted small">{docs.length > 0 ? `${docs.length} resumes` : ""}</span>
+        <span className="muted small">{docs.length > 0 ? plural(docs.length, "resume") : ""}</span>
       </div>
 
       <p className="muted">

@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 24/29 verified · 5 awaiting browser UI pass · M2 0% · M3 0% · M4 0% · M5 0% · M6 0%
-**MVP (M0–M5):** 51 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 26/29 verified · 3 awaiting browser UI pass · M2 0% · M3 0% · M4 0% · M5 0% · M6 0%
+**MVP (M0–M5):** 53 / 125
 
 ---
 
@@ -64,7 +64,7 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 ## M1 — Documents and parsing
 
 ### Scanner
-- [~] Configure `rootPath` from the options UI *(UI built, needs browser check)*
+- [x] Configure `rootPath` from the options UI *(saved `/home/oluwaseg/Documents/Talib` in Settings and scanned it)*
 - [x] Scan returns files without recursing outside the root *(nested folder ignored: 2 files scanned, 1 doc)*
 - [~] `.pdf` and `.docx` recognised; others ignored with a count shown *(`ignored` returned by API and shown in scan summary; UI not visually checked)*
 - [x] Exact-stem pairing creates one Document per resume *(7 real files → 4 documents)*
@@ -92,7 +92,7 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 - [x] Missing sections become empty arrays, never `null`
 
 ### Display and drift
-- [~] Options UI lists documents with parse status *(built, needs browser check)*
+- [x] Options UI lists documents with parse status *(Talib card shows DOCX+PDF chips, `Parsed`, name/email/location/headline, roles and skill groups)*
 - [x] Manual field corrections persist without re-parsing the file *(override survived a rescan)*
 - [~] DOCX/PDF pair with differing text → `DRIFTED` and a visible warning *(backend verified; warning built, UI not visually checked)*
 - [x] A corrupt file shows `FAILED` and does not block its siblings
@@ -101,11 +101,14 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 **M1 done when:** the real Kokou folder yields 4 documents, all parse correctly, and a
 second profile's folder stays fully separate.
 
-**Status 9 Dec 2026:** done and verified against the real folder — 7 files → 4 documents,
-all `PARSED`, identical identity/experience across the three tailored pairs, and the lone
-PDF's inline-date layout parsed correctly. A second workspace scanning a different folder
-left the first workspace's documents untouched. Empty folder is refused rather than
-clearing the cache. The 5 `[~]` items need one pass through the options page in Chrome.
+**Status 9 Dec 2026:** done and verified against the real folders — Kokou is 7 files → 4
+documents and Talib is 2 files → 1 document, all `PARSED`, with identity, experience,
+skills and links correct. A second workspace scanning a different folder left the first
+workspace's documents untouched. Empty folder is refused rather than clearing the cache.
+The options page was exercised in Chrome (folder save + scan + document cards). Three
+display states still need one visual pass: ignored-file count, merge/split buttons and
+the `DRIFTED` warning. `/tmp/opencode/m1-demo` is prepared to show all three at once
+(6 files → 4 resumes · 1 ignored · 1 failed · 1 drifted).
 
 ---
 
