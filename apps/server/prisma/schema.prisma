@@ -18,6 +18,7 @@ model Workspace {
 
   settings WorkspaceSettings?
   documents Document[]
+  jobs      Job[]
 
   @@index([archivedAt])
 }
@@ -90,4 +91,28 @@ model ResumeProfile {
   parsedAt          DateTime @default(now())
 
   version DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  title           String
+  company         String
+  location        String?
+  employmentType  String?
+  url             String
+  canonicalUrl    String
+  externalJobId   String?
+  source          String   @default("manual")
+  descriptionText String   @default("")
+  fingerprint     String
+  capturedAt      DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, fingerprint])
+  @@index([workspaceId, canonicalUrl])
+  @@index([workspaceId, externalJobId])
+  @@index([workspaceId, capturedAt])
 }

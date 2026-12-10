@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MESSAGES } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
 import { testPageAccess, type PageAccessResult } from "../../lib/api";
+import JobCapture from "./JobCapture";
 
 type Phase = "loading" | "ready";
 
@@ -146,6 +147,8 @@ export default function App() {
             )}
             {page && !page.ok && <p className="error">{page.error}</p>}
           </section>
+
+          <JobCapture />
         </>
       )}
 

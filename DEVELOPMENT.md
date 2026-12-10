@@ -65,6 +65,24 @@ Chrome scopes per profile.
 7. Stop the service and reopen Settings — it must show **Service offline** rather
    than stale data.
 
+## Smoke test (M2 — job capture)
+
+1. Reload the extension (`chrome://extensions` → ApplyPilot → **Reload**). The
+   production build is in `.output/chrome-mv3`; hot reload uses `chrome-mv3-dev`.
+2. Open a live Greenhouse posting, e.g.
+   `https://job-boards.greenhouse.io/anthropic/jobs/5468939008`.
+3. Open the popup → **Read this page**. The form must show the title, company,
+   location and a description count. Nothing is saved yet.
+4. Edit any field, then **Save job**. Expect `Job saved for this client` and the
+   canonical URL with tracking parameters removed.
+5. Click **Capture another**, read the same page again, **Save job**. Expect
+   `Already captured — matched …` and the same job details.
+6. Open a page that is not a job posting (e.g. `https://example.com`), **Read this
+   page**. Expect a form with an error saying details could not be read; fill in
+   title, company and URL and save. It must be stored as `source manual`.
+7. Stop the service, then **Read this page** must not save anything and the popup
+   must show the service error rather than a blank record.
+
 ## API surface
 
 | Method | Path | Auth | Purpose |
@@ -79,6 +97,9 @@ Chrome scopes per profile.
 | PATCH | `/api/v1/documents/:id/override` | `X-Workspace-Token` | Store manual corrections |
 | POST | `/api/v1/documents/merge` | `X-Workspace-Token` | Merge two cached resumes |
 | POST | `/api/v1/documents/:id/split` | `X-Workspace-Token` | Split out one file format |
+| GET | `/api/v1/jobs` | `X-Workspace-Token` | List captured jobs (newest first) |
+| POST | `/api/v1/jobs/capture` | `X-Workspace-Token` | Create or update a job from a confirmed snapshot |
+| GET | `/api/v1/jobs/:id` | `X-Workspace-Token` | One captured job |
 
 A token is 32 random bytes, base64url, 43 characters. The service stores only
 `sha256(token)`.
@@ -87,6 +108,15 @@ Scans are non-recursive, read only `.pdf` and `.docx`, and refuse to run on an e
 folder rather than clearing the cache. Cache freshness is per file: path, mtime and
 size. A DOCX/PDF pair whose texts diverge below 0.995 token similarity becomes
 `DRIFTED` and is surfaced with a warning.
+
+Job capture is extract → confirm → save. The extension injects the page extractor on
+demand (`activeTab` + `scripting`), the popup shows an editable draft, and only the
+confirmed draft is posted. Missing title or company forces the user to fill them in;
+nothing is saved silently. Duplicate precedence per workspace is external ATS ID →
+canonical URL → fingerprint of normalised company + title + location. Tracking
+parameters are stripped but ATS identity parameters (`gh_jid`, `token`, `for`,
+`jobId`) are kept. Same company + title in a different location is a separate job and
+is returned with `possibleDuplicates` rather than blocked.
 
 ## Useful commands
 
@@ -118,5 +148,5 @@ permission (it is declared in `wxt.config.ts`; rebuild after changing it).
 
 ## Not implemented yet
 
-M0 and M1 cover the handshake, resume folder scanning and parsing. Job capture,
-matching, autofill and submission arrive in M2–M5. See `docs/CHECKLIST.md`.
+M0–M2 cover the handshake, resume folder scanning and parsing, and job capture.
+Matching, autofill and submission arrive in M3–M5. See `docs/CHECKLIST.md`.

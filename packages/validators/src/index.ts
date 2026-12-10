@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./resume.js";
+export * from "./job.js";
 
 export const RegisterWorkspaceSchema = z.object({
   name: z

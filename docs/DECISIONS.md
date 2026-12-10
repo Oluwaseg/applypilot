@@ -6,6 +6,26 @@ Format: ID · date · decision · context · consequences.
 
 ---
 
+## ADR-012 · 2026-12-09 · Capture is extract → confirm → save
+
+**Decision:** The extension extracts a job snapshot on demand via `scripting.executeScript`
+(no persistent content script) and shows it in the popup for confirmation before calling
+`POST /jobs/capture`. Extraction is layered JSON-LD → meta tags → DOM heuristics, with a
+Greenhouse-specific selector pass. A failed or thin extraction opens a manual form instead
+of saving an empty record.
+
+**Context:** Job pages vary wildly and automatic extraction will sometimes be wrong. The
+user is the last check before a job enters the pipeline, and a silent empty job is worse
+than no job. Injecting on demand also keeps the extension inside `activeTab` + `scripting`,
+with no `<all_urls>` and no background browsing.
+
+**Consequences:** Capture is two steps, not one click to save — deliberate. URL
+canonicalisation and fingerprinting live server-side so the duplicate decision cannot be
+influenced by the page. ATS identity parameters are preserved during canonicalisation so
+distinct requisitions on one embed URL stay distinct.
+
+---
+
 ## ADR-011 · 2026-12-09 · One Document per logical resume; drift is text-based
 
 **Decision:** A resume folder is grouped into `Document` records. Pairing runs exact

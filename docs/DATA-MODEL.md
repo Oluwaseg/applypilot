@@ -168,15 +168,33 @@ Notes:
 | id | |
 | workspaceId | jobs are captured per workspace in v1 |
 | title, company, location, employmentType | |
-| url, canonicalUrl | tracking params stripped |
+| url, canonicalUrl | tracking params stripped (see §5.1) |
 | externalJobId | from the ATS when available |
 | source | `greenhouse` / `generic` / `manual` |
 | descriptionText | raw text |
 | fingerprint | hash(normalised company + title + location) |
-| capturedAt | |
+| capturedAt / updatedAt | |
 
 Indexes: `(workspaceId, fingerprint)`, `(workspaceId, canonicalUrl)`,
 `(workspaceId, externalJobId)`.
+
+### 5.1 Capture and duplicate rules
+
+The extension injects the extractor on demand; extraction is a snapshot, not a write.
+The popup confirms the draft before `POST /jobs/capture`, and a partial extraction opens
+a manual form with whatever was found. Manual entries use `source = manual` and the same
+record shape.
+
+Canonicalisation: lowercase scheme/host, drop fragment, remove tracking parameters
+(`utm_*`, `gclid`, `fbclid`, `gh_src`, `ref`, …), sort the remaining query parameters,
+strip trailing slashes. Preserve ATS identity parameters (`gh_jid`, `token`, `for`,
+`jobId`) so distinct requisitions on one embed URL do not collapse.
+
+Precedence within a workspace: `externalJobId` → `canonicalUrl` → `fingerprint`. A match
+returns the existing row and reports `matchedBy`; it does not create a second job. A new
+job that shares a company + title with an existing row but has a different location is not
+a duplicate: it is created and the other rows are returned as `possibleDuplicates` for the
+user to judge.
 
 ### JobRequirements (cached, 1:1 with Job)
 

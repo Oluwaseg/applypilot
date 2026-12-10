@@ -103,11 +103,16 @@ and clicks; that is the only time we touch it.
 ## 6. Request flow: applying to a job
 
 ```
-user clicks extension on a Greenhouse application page
-  → background asks content script for page snapshot
-  → content script returns DOM-derived candidate data
-  → POST /jobs/capture        { url, title, company, description, fields[] }
-      server normalizes URL, computes fingerprint, upserts job
+user clicks extension on a job page
+  → background injects the extractor into the active tab (executeScript,
+    no persistent content script)
+  → extractor returns a snapshot: JSON-LD JobPosting → meta tags → DOM
+    heuristics, with a Greenhouse selector pass on greenhouse.io hosts
+  → popup shows the draft for confirmation, editable, with manual entry
+    when a field is missing or the page cannot be read
+  → POST /jobs/capture        { url, title, company, location,
+                                externalJobId, source, descriptionText }
+      server canonicalises the URL, computes a fingerprint, upserts the job
   → POST /jobs/:id/duplicate-check
       server: same workspace + same job → return alreadyApplied
   → POST /jobs/:id/requirements
@@ -126,8 +131,23 @@ user clicks extension on a Greenhouse application page
       server decides SUBMITTED or NEEDS_ATTENTION, records event, checks limit
 ```
 
-Nothing in that chain lets the browser declare success. The server decides status
-from evidence.
+Capture is confirm-before-save: extraction alone never writes a job. The popup always
+shows what was read, and a failed or partial extraction turns into an empty manual form
+rather than a silent record. Nothing in that chain lets the browser declare success — the
+server decides status from evidence.
+
+### URL canonicalisation and duplicate precedence
+
+Canonical URLs lowercase the scheme and host, drop the fragment, remove known tracking
+parameters (`utm_*`, `gclid`, `fbclid`, `gh_src`, `ref`, …), sort the remaining query
+parameters, and strip trailing slashes. ATS identity parameters (`gh_jid`, `token`, `for`,
+`jobId`) are preserved, so two requisitions on one embed URL stay distinct.
+
+Dedupe order per workspace is `externalJobId` → `canonicalUrl` → `fingerprint`
+(sha256 of normalised company + title + location). A hit updates the existing row and
+returns it; the popup reports which key matched. A new job whose company + title match an
+existing row but whose location differs is created and returned with those rows as
+`possibleDuplicates` — flagged, never auto-blocked.
 
 ## 7. AI integration
 

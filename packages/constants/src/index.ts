@@ -51,6 +51,8 @@ export const MESSAGES = {
   documentOverride: "documents/override",
   documentsMerge: "documents/merge",
   documentSplit: "documents/split",
+  jobExtract: "jobs/extract",
+  jobCapture: "jobs/capture",
 } as const;
 
 /**

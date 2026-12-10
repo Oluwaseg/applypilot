@@ -4,7 +4,7 @@ A local-first job application assistant. It reads a client's resume folder, matc
 resumes against a job description, fills application forms, and records what was
 submitted — running inside that client's own Chrome profile.
 
-**Status:** M1 implemented — resume folder scan, DOCX/PDF pairing, PDF/DOCX parsing, options UI · awaiting browser UI pass
+**Status:** M2 complete — on-demand page snapshot, JSON-LD/meta/DOM/Greenhouse extraction, confirm-before-save popup, canonical URL + fingerprint dedupe · M3 next
 **Working name:** ApplyPilot
 
 ## Documents

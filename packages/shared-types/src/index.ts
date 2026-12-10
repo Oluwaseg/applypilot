@@ -1,4 +1,6 @@
-import type { ResumeProfile } from "@applypilot/validators";
+import type { JobSnapshotInput, JobSource, ResumeProfile } from "@applypilot/validators";
+
+export type { CaptureJobInput, JobSnapshotInput, JobSource } from "@applypilot/validators";
 
 export interface WorkspaceSettingsDto {
   dailyLimit: number;
@@ -86,4 +88,41 @@ export interface ScanResultDto {
   failed: number;
   drifted: number;
   items: DocumentDto[];
+}
+
+export type DuplicateMatch = "externalJobId" | "canonicalUrl" | "fingerprint";
+
+export interface JobDto {
+  id: string;
+  title: string;
+  company: string;
+  location: string | null;
+  employmentType: string | null;
+  url: string;
+  canonicalUrl: string;
+  externalJobId: string | null;
+  source: JobSource;
+  descriptionText: string;
+  fingerprint: string;
+  capturedAt: string;
+  updatedAt: string;
+}
+
+export interface JobCaptureResultDto {
+  job: JobDto;
+  duplicate: boolean;
+  matchedBy: DuplicateMatch | null;
+  possibleDuplicates: JobDto[];
+}
+
+export interface JobListDto {
+  items: JobDto[];
+}
+
+/** Response from the background script when it injects the page extractor. */
+export interface JobExtractResponseDto {
+  ok: boolean;
+  url: string;
+  snapshot?: JobSnapshotInput;
+  error?: string;
 }

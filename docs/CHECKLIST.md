@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 26/29 verified · 3 awaiting browser UI pass · M2 0% · M3 0% · M4 0% · M5 0% · M6 0%
-**MVP (M0–M5):** 53 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 0% · M4 0% · M5 0% · M6 0%
+**MVP (M0–M5):** 73 / 125
 
 ---
 
@@ -66,12 +66,12 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 ### Scanner
 - [x] Configure `rootPath` from the options UI *(saved `/home/oluwaseg/Documents/Talib` in Settings and scanned it)*
 - [x] Scan returns files without recursing outside the root *(nested folder ignored: 2 files scanned, 1 doc)*
-- [~] `.pdf` and `.docx` recognised; others ignored with a count shown *(`ignored` returned by API and shown in scan summary; UI not visually checked)*
+- [x] `.pdf` and `.docx` recognised; others ignored with a count shown *(demo scan: 6 files, 1 `.txt` ignored, summary shows `1 ignored`)*
 - [x] Exact-stem pairing creates one Document per resume *(7 real files → 4 documents)*
 - [x] Fuzzy-stem fallback catches inconsistent naming *("Kokou Egbewatt SRE" + "…SRE_final" → one doc)*
 - [x] Content-similarity fallback proposes pairs *("MLOps" + "ML Engineer" → one doc, confidence 1.0)*
 - [x] Low-confidence pairs require manual confirmation *(0.75 stem pair flagged `needsReview`)*
-- [~] Manual merge and split available *(API verified end-to-end; controls built, UI not visually checked)*
+- [x] Manual merge and split available *(4-document demo exposed split buttons and merge dropdown; both endpoints exercised end-to-end)*
 - [x] Cache keyed by path + mtime + size *(versions store per-format path/mtime/size)*
 - [x] Editing one file re-parses only that file *(touch one DOCX → 1 updated, 3 unchanged)*
 
@@ -94,51 +94,63 @@ Chrome profiles; procedure in `DEVELOPMENT.md` § Smoke test.
 ### Display and drift
 - [x] Options UI lists documents with parse status *(Talib card shows DOCX+PDF chips, `Parsed`, name/email/location/headline, roles and skill groups)*
 - [x] Manual field corrections persist without re-parsing the file *(override survived a rescan)*
-- [~] DOCX/PDF pair with differing text → `DRIFTED` and a visible warning *(backend verified; warning built, UI not visually checked)*
+- [x] DOCX/PDF pair with differing text → `DRIFTED` and a visible warning *(Drift_Demo card showed `Drifted` + “The DOCX and PDF texts differ…”)*
 - [x] A corrupt file shows `FAILED` and does not block its siblings
 - [x] Folder moved or missing → workspace flagged, no partial results *(400 `FOLDER_NOT_FOUND`, document list unchanged)*
 
 **M1 done when:** the real Kokou folder yields 4 documents, all parse correctly, and a
 second profile's folder stays fully separate.
 
-**Status 9 Dec 2026:** done and verified against the real folders — Kokou is 7 files → 4
-documents and Talib is 2 files → 1 document, all `PARSED`, with identity, experience,
-skills and links correct. A second workspace scanning a different folder left the first
-workspace's documents untouched. Empty folder is refused rather than clearing the cache.
-The options page was exercised in Chrome (folder save + scan + document cards). Three
-display states still need one visual pass: ignored-file count, merge/split buttons and
-the `DRIFTED` warning. `/tmp/opencode/m1-demo` is prepared to show all three at once
-(6 files → 4 resumes · 1 ignored · 1 failed · 1 drifted).
+**Status 9 Dec 2026:** M1 complete. Kokou is 7 files → 4 documents and Talib is 2 files → 1
+document, all `PARSED`, with identity, experience, skills and links correct. The options
+page was exercised in Chrome: folder save/scan, document cards, ignored-file count
+(`1 ignored`), corrupt PDF (`Failed` + error), drift warning (`Drifted`), split buttons and
+merge dropdown with four documents, and switching folders back to Talib re-scanned only
+that one resume (`1 updated`). A second workspace scanning a different folder left the
+first workspace's documents untouched. Empty folder is refused rather than clearing the
+cache.
 
 ---
 
 ## M2 — Job capture
 
 ### Extraction
-- [ ] Content script builds a page snapshot on demand
-- [ ] `JobPosting` JSON-LD parsed when present
-- [ ] Meta-tag fallback works
-- [ ] DOM heuristics fallback works
-- [ ] Greenhouse adapter identifies title, company, location, description
-- [ ] Canonical URL strips tracking parameters and trailing slash
-- [ ] `externalJobId` captured when the ATS exposes one
-- [ ] Manual entry form produces the same record shape
+- [x] Content script builds a page snapshot on demand *(popup read on a live Greenhouse page; injected via `activeTab` + `scripting`, no persistent content script)*
+- [x] `JobPosting` JSON-LD parsed when present *(fixture: title/company/location/employmentType/description + identifier `JR-9001`)*
+- [x] Meta-tag fallback works *(fixture with only `og:title`, `og:site_name`, `job-location`, `description`)*
+- [x] DOM heuristics fallback works *(fixture with no JSON-LD or meta: h1, `itemprop`, description container)*
+- [x] Greenhouse adapter identifies title, company, location, description *(live `job-boards.greenhouse.io/anthropic/jobs/5468939008`: title, company, location, 8.7k-char description, ID `5468939008`)*
+- [x] Canonical URL strips tracking parameters and trailing slash *(utm/gh_src/ref/fbclid dropped, fragment removed, params sorted)*
+- [x] `externalJobId` captured when the ATS exposes one *(JSON-LD identifier, `gh_jid`, embed token, hidden input and `/jobs/<id>` path all covered)*
+- [x] Manual entry form produces the same record shape *(`source: "manual"`, null location/ATS id, same `Job` record)*
 
 ### Storage and dedupe
-- [ ] Job upserted per workspace
-- [ ] Fingerprint computed from normalised company + title + location
-- [ ] Duplicate check order: external ID → canonical URL → fingerprint
-- [ ] Re-capturing the same posting returns the same job
-- [ ] Same posting captured in another workspace creates a separate job
-- [ ] Different location with the same title is not treated as a duplicate
-- [ ] Possible duplicates are flagged, not auto-blocked
+- [x] Job upserted per workspace *(repeat capture updates the same row)*
+- [x] Fingerprint computed from normalised company + title + location *(case, accents, punctuation and spacing ignored)*
+- [x] Duplicate check order: external ID → canonical URL → fingerprint *(30-check API run observed each match type)*
+- [x] Re-capturing the same posting returns the same job *(200 with `duplicate: true`)*
+- [x] Same posting captured in another workspace creates a separate job *(two tokens, distinct ids; cross-workspace `GET` returns 404)*
+- [x] Different location with the same title is not treated as a duplicate *(Remote vs Tampa created a second job)*
+- [x] Possible duplicates are flagged, not auto-blocked *(`possibleDuplicates` returned the same company+title job)*
 
 ### UI
-- [ ] Popup shows captured job details for confirmation
-- [ ] Extraction failure offers manual entry, never a silent empty form
+- [x] Popup shows captured job details for confirmation *(live Greenhouse read showed title/company/location/description; save only after confirmation)*
+- [x] Extraction failure offers manual entry, never a silent empty form *(`example.com` showed the read error and an editable form; saving required title/company)*
 
 **M2 done when:** a live Greenhouse page captures correctly, is deduplicated on
 re-capture, and an unknown site still offers manual entry.
+
+**Status 10 Dec 2026:** M2 complete (17/17). The extractor was bundled and run
+against JSON-LD, meta-only, DOM-only, Greenhouse-markup and empty fixtures, then
+against a live Anthropic Greenhouse posting (correct title/company/location/ID and a
+clean 8.7k description). The jobs API passed 31 checks: tracking parameters stripped
+and ATS identity parameters preserved, dedupe by external ID → canonical URL →
+fingerprint, longer descriptions kept on re-capture, two requisition IDs with the same
+company/title kept separate, possible duplicates returned instead of blocked, manual
+shape, 400s for bad URL/title/company, and workspace isolation in both directions. In
+Chrome, the popup read a live Greenhouse page into an editable draft, saved it on
+confirmation, reported the duplicate on re-capture, and opened an editable form after
+failing to read `example.com`. Nothing is saved before the user confirms.
 
 ---
 

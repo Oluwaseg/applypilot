@@ -7,6 +7,9 @@ import {
 import type {
   ApiErrorBody,
   DocumentDto,
+  JobCaptureResultDto,
+  JobListDto,
+  JobSnapshotInput,
   RegisterWorkspaceResponse,
   ScanResultDto,
   StatusResponse,
@@ -193,6 +196,17 @@ export function splitDocument(
     method: "POST",
     body: JSON.stringify({ format }),
   });
+}
+
+export function captureJob(snapshot: JobSnapshotInput): Promise<RequestResult<JobCaptureResultDto>> {
+  return authed<JobCaptureResultDto>("/jobs/capture", {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
+export function listJobs(): Promise<RequestResult<JobListDto>> {
+  return authed<JobListDto>("/jobs", { method: "GET" });
 }
 
 export interface PageAccessResult {

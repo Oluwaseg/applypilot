@@ -1,5 +1,7 @@
 import { MESSAGES } from "@applypilot/constants";
+import type { CaptureJobInput, JobExtractResponseDto } from "@applypilot/shared-types";
 import {
+  captureJob,
   getStatus,
   listDocuments,
   mergeDocuments,
@@ -10,6 +12,40 @@ import {
   updateDocumentOverride,
   type RequestResult,
 } from "../lib/api";
+import { extractJobSnapshot } from "../lib/extract";
+
+async function extractFromActiveTab(): Promise<JobExtractResponseDto> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = tab?.url ?? "";
+  if (!tab?.id) {
+    return { ok: false, url, error: "No active tab" };
+  }
+  if (!/^https?:/i.test(url)) {
+    return {
+      ok: false,
+      url,
+      error: "This page can't be read. Use manual entry instead.",
+    };
+  }
+
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: extractJobSnapshot,
+    });
+    const snapshot = results[0]?.result;
+    if (!snapshot) {
+      return { ok: false, url, error: "This page returned no job details" };
+    }
+    return { ok: true, url: snapshot.url || url, snapshot };
+  } catch (error) {
+    return {
+      ok: false,
+      url,
+      error: error instanceof Error ? error.message : "Could not read this page",
+    };
+  }
+}
 
 function reply<T>(
   promise: Promise<RequestResult<T>>,
@@ -38,6 +74,22 @@ function statusReply(
         status: "offline",
         workspace: null,
         apiOrigin: "",
+        error: error instanceof Error ? error.message : "Unknown error",
+      }),
+    );
+  return true;
+}
+
+function extractReply(
+  promise: Promise<JobExtractResponseDto>,
+  sendResponse: (response: unknown) => void,
+): true {
+  void promise
+    .then(sendResponse)
+    .catch((error: unknown) =>
+      sendResponse({
+        ok: false,
+        url: "",
         error: error instanceof Error ? error.message : "Unknown error",
       }),
     );
@@ -107,6 +159,19 @@ export default defineBackground(() => {
         return false;
       }
       return reply(splitDocument(id, format), sendResponse);
+    }
+
+    if (type === MESSAGES.jobExtract) {
+      return extractReply(extractFromActiveTab(), sendResponse);
+    }
+
+    if (type === MESSAGES.jobCapture) {
+      const snapshot = payload.snapshot;
+      if (typeof snapshot !== "object" || snapshot === null) {
+        sendResponse({ ok: false, status: 400, error: "Job details are required" });
+        return false;
+      }
+      return reply(captureJob(snapshot as CaptureJobInput), sendResponse);
     }
 
     return false;
