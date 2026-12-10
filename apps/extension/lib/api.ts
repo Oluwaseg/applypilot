@@ -9,7 +9,9 @@ import type {
   DocumentDto,
   JobCaptureResultDto,
   JobListDto,
+  JobRequirementsDto,
   JobSnapshotInput,
+  MatchRunDto,
   RegisterWorkspaceResponse,
   ScanResultDto,
   StatusResponse,
@@ -207,6 +209,37 @@ export function captureJob(snapshot: JobSnapshotInput): Promise<RequestResult<Jo
 
 export function listJobs(): Promise<RequestResult<JobListDto>> {
   return authed<JobListDto>("/jobs", { method: "GET" });
+}
+
+export function getJobRequirements(
+  jobId: string,
+): Promise<RequestResult<JobRequirementsDto>> {
+  return authed<JobRequirementsDto>(`/jobs/${encodeURIComponent(jobId)}/requirements`, {
+    method: "GET",
+  });
+}
+
+export function matchJob(jobId: string): Promise<RequestResult<MatchRunDto>> {
+  return authed<MatchRunDto>(`/jobs/${encodeURIComponent(jobId)}/match`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function getJobMatch(jobId: string): Promise<RequestResult<{ run: MatchRunDto | null }>> {
+  return authed<{ run: MatchRunDto | null }>(`/jobs/${encodeURIComponent(jobId)}/match`, {
+    method: "GET",
+  });
+}
+
+export function selectResume(
+  jobId: string,
+  documentId: string,
+): Promise<RequestResult<MatchRunDto>> {
+  return authed<MatchRunDto>(`/jobs/${encodeURIComponent(jobId)}/select`, {
+    method: "POST",
+    body: JSON.stringify({ documentId }),
+  });
 }
 
 export interface PageAccessResult {

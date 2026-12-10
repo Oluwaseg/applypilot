@@ -1,6 +1,19 @@
-import type { JobSnapshotInput, JobSource, ResumeProfile } from "@applypilot/validators";
+import type {
+  JobRequirementsInput,
+  JobSnapshotInput,
+  JobSource,
+  RequirementMode,
+  ResumeProfile,
+} from "@applypilot/validators";
 
-export type { CaptureJobInput, JobSnapshotInput, JobSource } from "@applypilot/validators";
+export type {
+  CaptureJobInput,
+  JobRequirementsInput,
+  JobSnapshotInput,
+  JobSource,
+  RequirementItemInput,
+  RequirementMode,
+} from "@applypilot/validators";
 
 export interface WorkspaceSettingsDto {
   dailyLimit: number;
@@ -125,4 +138,73 @@ export interface JobExtractResponseDto {
   url: string;
   snapshot?: JobSnapshotInput;
   error?: string;
+}
+
+export type RequirementSource = "ai" | "rules";
+
+export interface RequirementItemDto {
+  label: string;
+  category: string;
+  aliases: string[];
+}
+
+export interface JobRequirementsDto {
+  jobId: string;
+  title: string;
+  company: string;
+  seniority: string | null;
+  minYears: number | null;
+  domain: string;
+  mustHave: RequirementItemDto[];
+  niceToHave: RequirementItemDto[];
+  responsibilities: string[];
+  keywords: string[];
+  source: RequirementSource;
+  model: string;
+  fallbackReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RequirementsRequestDto {
+  mode?: RequirementMode;
+  refresh?: boolean;
+}
+
+export type MatchBand = "STRONG" | "POSSIBLE" | "WEAK";
+
+export interface MatchComponentsDto {
+  mustCoverage: number;
+  niceCoverage: number;
+  roleAlignment: number;
+  yearsFit: number;
+}
+
+export interface ResumeMatchDto {
+  documentId: string;
+  baseName: string;
+  score: number;
+  band: MatchBand;
+  components: MatchComponentsDto;
+  matched: RequirementItemDto[];
+  missing: RequirementItemDto[];
+  unknown: RequirementItemDto[];
+  rationale: string[];
+}
+
+export type SelectionSource = "suggested" | "manual";
+
+export interface MatchRunDto {
+  id: string;
+  jobId: string;
+  requirementsSource: RequirementSource;
+  results: ResumeMatchDto[];
+  bestDocumentId: string | null;
+  selectedDocumentId: string | null;
+  selectionSource: SelectionSource | null;
+  createdAt: string;
+}
+
+export interface MatchRunListDto {
+  run: MatchRunDto | null;
 }

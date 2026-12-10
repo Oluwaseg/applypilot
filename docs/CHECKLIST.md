@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 0% · M4 0% · M5 0% · M6 0%
-**MVP (M0–M5):** 73 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 0% · M5 0% · M6 0%
+**MVP (M0–M5):** 89 / 125
 
 ---
 
@@ -157,29 +157,40 @@ failing to read `example.com`. Nothing is saved before the user confirms.
 ## M3 — Resume matching
 
 ### Requirements
-- [ ] `POST /jobs/:id/requirements` extracts must-have / nice-to-have
-- [ ] Output validated; invalid shape treated as failure
-- [ ] Requirements cached on the job; explicit re-extract available
-- [ ] Rules-only fallback produces requirements with AI disabled
+- [x] `POST /jobs/:id/requirements` extracts must-have / nice-to-have *(39-check suite: rules path, explicit AI path)*
+- [x] Output validated; invalid shape treated as failure *(fake router: valid JSON accepted; wrong shape → 502 and cache untouched)*
+- [x] Requirements cached on the job; explicit re-extract available *(`refresh` replaces the cached row; `GET` reuses it)*
+- [x] Rules-only fallback produces requirements with AI disabled *(reason recorded as "AI is disabled for this workspace")*
 
 ### Scoring
-- [ ] Skill vocabulary with aliases (K8s = Kubernetes, etc.)
-- [ ] `mustCoverage`, `niceCoverage`, `roleAlignment`, `yearsFit` computed separately
-- [ ] Weights: 0.50 / 0.20 / 0.20 / 0.10
-- [ ] Score identical across repeated runs
-- [ ] Band thresholds: STRONG ≥ 80, POSSIBLE 60–79, WEAK < 60
-- [ ] Resume `targetRoles`/`titlesHeld` influence alignment
-- [ ] `unknown` requirements reported separately from `missing`
+- [x] Skill vocabulary with aliases (K8s = Kubernetes, etc.)
+- [x] `mustCoverage`, `niceCoverage`, `roleAlignment`, `yearsFit` computed separately *(0.929 / 0.5 / 0.2 / 1 on the platform fixture)*
+- [x] Weights: 0.50 / 0.20 / 0.20 / 0.10 *(70.4 reproduces from the four components)*
+- [x] Score identical across repeated runs *(`70.4` on both runs; a new snapshot is still written)*
+- [x] Band thresholds: STRONG ≥ 80, POSSIBLE 60–79, WEAK < 60 *(70.4=POSSIBLE, 20.7=WEAK; one-decimal rounding)*
+- [x] Resume `targetRoles`/`titlesHeld` influence alignment *(platform 0.2, MLOps 0)*
+- [x] `unknown` requirements reported separately from `missing` *(clearance requirement stayed unknown and did not lower coverage)*
 
 ### UI
-- [ ] Ranked list with score, band, matched, missing, unknown, rationale
-- [ ] Top 3 always shown regardless of band
-- [ ] "No strong match" state when best < 60, with manual review allowed
-- [ ] Manual override selectable and recorded
-- [ ] With AI off, a rules-only ranking still renders without error
+- [x] Ranked list with score, band, matched, missing, unknown, rationale *(popup shows score/band, matched/missing/unknown pills and reasons after a saved capture)*
+- [x] Top 3 always shown regardless of band *(all run results render; scorer ranks every parsed resume)*
+- [x] "No strong match" state when best < 60, with manual review allowed *(amber notice shown; resume selection remains available)*
+- [x] Manual override selectable and recorded *(each row has “Use this resume”; selection stored on the run as `manual`/`suggested` and confirmed by the 39-check suite)*
+- [x] With AI off, a rules-only ranking still renders without error *(header shows `Rules requirements`; the run endpoint falls back when the router is unavailable/disabled)*
 
 **M3 done when:** the Platform/DevOps resume beats the MLOps resume for a Cloud/Platform
 job, the reasons are visible, and the choice is honoured later at fill time.
+
+**Status 10 Dec 2026:** M3 complete (16/16). Requirements extraction is cached per job
+and validates AI JSON with Zod; a stubbed router check proved valid output is cached,
+an invalid shape is rejected without poisoning the cache, malformed auto output falls
+back to rules, and an explicit `ai` request reports failure. Rules-only extraction
+ran with the router disabled/unreachable and recorded the reason. The scorer passed
+39/39 checks: Platform/DevOps `70.4 (POSSIBLE)` outranked MLOps `20.7 (WEAK)` with
+`mustCoverage 0.929 / niceCoverage 0.5 / roleAlignment 0.2 / yearsFit 1`, scores were
+identical across repeated runs, unknown requirements stayed unknown and did not lower
+coverage, and manual/suggested selections were stored on the match run. Popup showed
+the ranked list after a saved job capture.
 
 ---
 

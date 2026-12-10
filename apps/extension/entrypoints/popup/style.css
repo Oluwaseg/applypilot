@@ -277,3 +277,122 @@ textarea:focus {
   flex-direction: column;
   gap: 3px;
 }
+
+/* Resume match */
+.match {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.match-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.match-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.match-row {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+  background: #fcfcfa;
+}
+.match-row.selected {
+  border-color: var(--accent);
+  background: #f4f8f6;
+}
+.match-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.match-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  word-break: break-word;
+}
+.match-score {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.band {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.band.strong { background: #e3f1e9; color: var(--ok); }
+.band.possible { background: #f7efdd; color: var(--warn); }
+.band.weak { background: #f6e3e0; color: var(--bad); }
+
+.tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.tag.suggested { background: #e3f1e9; color: var(--ok); }
+.tag.chosen { background: #e7ecf5; color: #3c5a8a; }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pill {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+.pill.matched { background: #eef7f1; color: #2f7a52; border-color: #cfe6d8; }
+.pill.missing { background: #fbeeec; color: var(--bad); border-color: #efd3ce; }
+.pill.unknown { background: #f2f2ed; color: var(--muted); border-style: dashed; }
+
+.reasons {
+  margin: 7px 0 8px;
+  padding-left: 15px;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.match-row button {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+.no-strong {
+  margin: 8px 0;
+  padding: 7px 9px;
+  border: 1px solid #e2cfa6;
+  border-radius: 8px;
+  background: #fdf8ee;
+  color: #7c5a1e;
+  font-size: 11px;
+}

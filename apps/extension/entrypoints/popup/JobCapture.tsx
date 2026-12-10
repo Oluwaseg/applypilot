@@ -6,6 +6,7 @@ import type {
   JobSnapshotInput,
 } from "@applypilot/shared-types";
 import type { RequestResult } from "../../lib/api";
+import MatchPanel from "./MatchPanel";
 
 function send<T>(message: unknown): Promise<T> {
   return chrome.runtime.sendMessage(message) as Promise<T>;
@@ -324,6 +325,8 @@ export default function JobCapture() {
               </ul>
             </div>
           )}
+
+          <MatchPanel jobId={result.job.id} />
 
           <div className="row-buttons">
             <button type="button" onClick={reset}>

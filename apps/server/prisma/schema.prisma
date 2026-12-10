@@ -19,6 +19,8 @@ model Workspace {
   settings WorkspaceSettings?
   documents Document[]
   jobs      Job[]
+  jobRequirements JobRequirements[]
+  jobMatchRuns JobMatchRun[]
 
   @@index([archivedAt])
 }
@@ -110,9 +112,44 @@ model Job {
   updatedAt       DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  requirements JobRequirements?
+  matchRuns    JobMatchRun[]
 
   @@index([workspaceId, fingerprint])
   @@index([workspaceId, canonicalUrl])
   @@index([workspaceId, externalJobId])
   @@index([workspaceId, capturedAt])
+}
+
+model JobRequirements {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  jobId          String   @unique
+  json           String
+  source         String   @default("rules")
+  model          String   @default("rules")
+  fallbackReason String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model JobMatchRun {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  jobId              String
+  resultsJson        String
+  requirementsSource String   @default("rules")
+  selectedDocumentId String?
+  selectionSource    String?
+  createdAt          DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, jobId, createdAt])
 }

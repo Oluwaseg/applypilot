@@ -6,6 +6,39 @@ Format: ID · date · decision · context · consequences.
 
 ---
 
+## ADR-014 · 2026-12-10 · Every ranking is a stored snapshot; selection is explicit
+
+**Decision:** `POST /jobs/:id/match` writes a `JobMatchRun` containing the exact ranked
+reports shown to the user. `POST /jobs/:id/select` records the chosen document on the
+latest run as `suggested` (best score) or `manual` (user override). M5 copies that
+selection and report onto the Application.
+
+**Context:** "Why did it pick this resume?" has to be answerable after the page is gone,
+and the user must be able to override the scorer without losing the original ranking.
+
+**Consequences:** Rankings are reproducible and auditable. Re-running a match creates a
+new snapshot rather than mutating history. The selected document belongs to the same
+workspace as the run and is verified server-side.
+
+---
+
+## ADR-013 · 2026-12-10 · AI requirements are best-effort; invalid output is never cached
+
+**Decision:** Requirement extraction validates AI output with Zod. If the router is
+unreachable, times out, or returns an invalid shape, the service extracts requirements
+with the rules engine and caches `source: rules` plus a `fallbackReason`. An explicit
+`mode: "ai"` request surfaces the failure instead of falling back.
+
+**Context:** Free-LLM Router is optional and can return truncated or malformed JSON.
+Blocking matching on it would violate the "works with AI disabled" requirement, while
+silently accepting bad JSON would poison every later score.
+
+**Consequences:** Matching always has usable requirements. The UI can say whether they
+came from AI or rules and why. Rules-only is a real path, not an emergency stub, so it
+is tested on its own.
+
+---
+
 ## ADR-012 · 2026-12-09 · Capture is extract → confirm → save
 
 **Decision:** The extension extracts a job snapshot on demand via `scripting.executeScript`

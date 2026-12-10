@@ -83,6 +83,25 @@ Chrome scopes per profile.
 7. Stop the service, then **Read this page** must not save anything and the popup
    must show the service error rather than a blank record.
 
+## Smoke test (M3 — resume matching)
+
+1. Capture a Cloud/Platform job that has a readable description (the Greenhouse
+   Anthropic page used in M2 works).
+2. On the saved-job panel, click **Find best resume**.
+3. Expect a ranked list. Each row shows the score, band, matched/missing/unknown
+   skills and short reasons. The Platform/DevOps resume must outrank the MLOps
+   resume for a platform job.
+4. Click **Use this resume** on a lower-ranked resume. Expect `Selected`, the tag
+   `Manual choice recorded…`, and that choice surviving **Match again** only as the
+   previous run — a new run starts with no selection.
+5. With Free-LLM Router stopped, the list must still render and the header must say
+   `Rules requirements`. Start the router and click **Match again**; the header may
+   switch to `AI requirements`.
+6. If every resume scores below 60, expect the amber **No strong match** notice.
+   Selecting a resume is still allowed.
+7. Stop the service and click **Find best resume** — an error must appear, not a
+   blank ranking.
+
 ## API surface
 
 | Method | Path | Auth | Purpose |
@@ -100,6 +119,11 @@ Chrome scopes per profile.
 | GET | `/api/v1/jobs` | `X-Workspace-Token` | List captured jobs (newest first) |
 | POST | `/api/v1/jobs/capture` | `X-Workspace-Token` | Create or update a job from a confirmed snapshot |
 | GET | `/api/v1/jobs/:id` | `X-Workspace-Token` | One captured job |
+| GET | `/api/v1/jobs/:id/requirements` | `X-Workspace-Token` | Cached requirements (auto-extract if absent) |
+| POST | `/api/v1/jobs/:id/requirements` | `X-Workspace-Token` | Extract requirements (`mode: auto\|rules\|ai`, `refresh`) |
+| GET | `/api/v1/jobs/:id/match` | `X-Workspace-Token` | Latest match run, or `null` |
+| POST | `/api/v1/jobs/:id/match` | `X-Workspace-Token` | Rank all parsed resumes and store a snapshot |
+| POST | `/api/v1/jobs/:id/select` | `X-Workspace-Token` | Record the chosen resume on the latest run |
 
 A token is 32 random bytes, base64url, 43 characters. The service stores only
 `sha256(token)`.
@@ -117,6 +141,17 @@ canonical URL → fingerprint of normalised company + title + location. Tracking
 parameters are stripped but ATS identity parameters (`gh_jid`, `token`, `for`,
 `jobId`) are kept. Same company + title in a different location is a separate job and
 is returned with `possibleDuplicates` rather than blocked.
+
+Matching is deterministic arithmetic over the parsed resumes. Requirements are
+extracted once per job and cached; `auto` tries the Free-LLM Router when the
+workspace allows it, validates the JSON with Zod, and falls back to the rules
+extractor on any failure while recording a short reason. `mode: "ai"` surfaces the
+failure instead of falling back. The scorer weights must-have coverage 0.50,
+nice-to-have 0.20, title alignment 0.20 and years fit 0.10; requirements outside the
+shared vocabulary are `unknown`, not `missing`, and do not lower coverage. Every
+match writes a `JobMatchRun` snapshot; selecting a resume records it on the latest
+run as `suggested` or `manual`. A best score below 60 is shown as "no strong match"
+and never blocks a manual choice.
 
 ## Useful commands
 
@@ -148,5 +183,5 @@ permission (it is declared in `wxt.config.ts`; rebuild after changing it).
 
 ## Not implemented yet
 
-M0–M2 cover the handshake, resume folder scanning and parsing, and job capture.
-Matching, autofill and submission arrive in M3–M5. See `docs/CHECKLIST.md`.
+M0–M3 cover the handshake, resume folder scanning and parsing, job capture, and
+resume matching. Autofill and submission arrive in M4–M5. See `docs/CHECKLIST.md`.

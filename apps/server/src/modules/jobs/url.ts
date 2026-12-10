@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { badRequest } from "../../lib/errors.js";
+import { normalizeText } from "../../lib/text.js";
 
 /**
  * Query parameters that identify a campaign rather than a requisition. These
@@ -77,16 +78,7 @@ export function canonicalizeUrl(raw: string): string {
 }
 
 /** Case, punctuation, accents and spacing are noise when comparing job text. */
-export function normalizeText(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
+export { normalizeText } from "../../lib/text.js";
 
 export interface FingerprintInput {
   company: string;

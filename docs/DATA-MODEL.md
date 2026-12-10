@@ -9,6 +9,7 @@ document explains the decisions behind it.*
 Workspace ──┬── WorkspaceSettings
             ├── Document ── DocumentVersion ── ResumeProfile
             ├── Job ── JobRequirements
+            ├── Job ── JobMatchRun
             ├── Application ── ApplicationEvent
             └── AnswerTemplate
 
@@ -198,28 +199,59 @@ user to judge.
 
 ### JobRequirements (cached, 1:1 with Job)
 
+| Field | Notes |
+|---|---|
+| id | |
+| workspaceId | every client-owned row carries it |
+| jobId | unique |
+| json | the validated shape below |
+| source | `ai` or `rules` |
+| model | provider/model string, or `rules` |
+| fallbackReason | set when AI was attempted but rules were used instead; never contains prompt text |
+| createdAt / updatedAt | |
+
 ```
 title, company, seniority, minYears, domain
 mustHave:    [{ label, category, aliases: string[] }]
 niceToHave:  [{ label, category, aliases: string[] }]
 responsibilities: string[]
 keywords: string[]
-model, createdAt
 ```
 
 Extracted once by the LLM, cached, re-extracted only on explicit request. If AI is
-off, a rules-only fallback extracts skills from the description using the same
-vocabulary as the resumes.
+off, disabled for the workspace, or fails, a rules-only fallback extracts skills from
+the description using the same vocabulary as the resumes. AI output is Zod-validated;
+an invalid shape is never cached and is recorded as the fallback reason.
+
+### JobMatchRun (ranking snapshot)
+
+One row per `POST /jobs/:id/match`. Keeps the exact ranking shown to the user, so the
+decision can be explained later and copied onto the application at fill time.
+
+| Field | Notes |
+|---|---|
+| id | |
+| workspaceId | |
+| jobId | |
+| resultsJson | array of match reports, sorted by score |
+| requirementsSource | `ai` or `rules`, copied from the cached requirements |
+| selectedDocumentId | the resume the user chose, if any |
+| selectionSource | `suggested` (best score) or `manual` (user override) |
+| createdAt | |
+
+Selection is recorded on the latest run. A manual choice always wins over the
+suggestion; M5 copies the selected document + report onto the `Application`.
 
 ## 6. Scoring
 
 Deterministic. Same inputs, same score, always.
 
 ```
-mustCoverage   = matched(mustHave)  / count(mustHave)
-niceCoverage   = matched(niceToHave) / count(niceToHave)
-roleAlignment  = similarity(resume.targetRoles ∪ titlesHeld, job.title)
-yearsFit       = 1                        if totalYears >= minYears
+mustCoverage   = matched(mustHave)  / (matched + missing mustHave)
+niceCoverage   = matched(niceToHave) / (matched + missing niceToHave)
+roleAlignment  = best Jaccard overlap between job title tokens and
+                 (resume.targetRoles ∪ titlesHeld), seniority words removed
+yearsFit       = 1                        if minYears is null or totalYears >= minYears
                  0.5                      if within 2 years
                  0                        otherwise
 
@@ -227,14 +259,20 @@ score = 100 * (0.50*mustCoverage + 0.20*niceCoverage + 0.20*roleAlignment + 0.10
 ```
 
 Matching a requirement means: exact normalised token, declared alias, or a category
-hit where the job lists a specific tool inside a category the resume covers.
+hit where the job lists a specific tool inside a category the resume covers. A
+requirement with no vocabulary mapping (a degree, clearance, "strong communication")
+is `unknown`, not `missing`; unknown requirements are excluded from the coverage
+denominator so they do not silently punish an otherwise strong resume. An empty list
+has coverage `1` (nothing to miss). Scores are rounded to one decimal and ranked by
+score, then document id, so repeated runs are identical.
 
 Bands: `STRONG >= 80`, `POSSIBLE 60–79`, `WEAK < 60`.
 
 Output stored on the application and shown in the UI:
 
 ```
-{ score, band, matched[], missing[], unknown[], rationale }
+{ documentId, score, band, components: { mustCoverage, niceCoverage,
+  roleAlignment, yearsFit }, matched[], missing[], unknown[], rationale[] }
 ```
 
 - `unknown` = requirement could not be confirmed either way. Shown separately so you

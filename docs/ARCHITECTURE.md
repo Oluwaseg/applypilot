@@ -113,13 +113,14 @@ user clicks extension on a job page
   → POST /jobs/capture        { url, title, company, location,
                                 externalJobId, source, descriptionText }
       server canonicalises the URL, computes a fingerprint, upserts the job
-  → POST /jobs/:id/duplicate-check
-      server: same workspace + same job → return alreadyApplied
-  → POST /jobs/:id/requirements
-      AI extracts must-have / nice-to-have (cached on the job)
+  → POST /jobs/:id/requirements { mode }
+      AI extracts must-have / nice-to-have when enabled; invalid or failed AI
+      falls back to rules and records why; result cached on the job
   → POST /jobs/:id/match
-      deterministic scorer over parsed resumes → ranked list + gaps
+      deterministic scorer over parsed resumes → MatchRun snapshot + gaps
   → user picks resume (default: best)
+  → POST /jobs/:id/select     { documentId }
+      records the choice on the latest run; manual override wins
   → POST /applications        { jobId, documentVersionId }
       creates Application in FILLING, records event
   → background sends field mappings to content script; it fills
@@ -167,7 +168,8 @@ Rules:
 
 - All AI calls originate server-side. Provider credentials never reach the extension.
 - Every response is validated with Zod. Invalid shape = treated as a failure.
-- Timeouts, one bounded retry, then degrade.
+- Timeouts, one bounded retry, then degrade. A failed or invalid requirement
+  extraction falls back to rules and stores the reason; it is never cached as AI output.
 - **The application must be fully usable with the AI disabled.** Capture, dedupe,
   autofill of known fields, matching (rules-only) and tracking all work without it.
 - AI may not invent employment dates, certifications, degrees, work authorization or
@@ -213,13 +215,23 @@ clients/Kokou/
 
 ## 9. Resume matching
 
-Hybrid, but the score is deterministic. Details in `DATA-MODEL.md` §5.
+Hybrid, but the score is deterministic. Details in `DATA-MODEL.md` §5–6.
 
-- The LLM only extracts job requirements and normalises skill aliases (cached).
+- Requirements come from the LLM when the workspace allows it, validated with Zod and
+  cached on the job. Any failure (unreachable router, invalid shape, timeout) is
+  recorded and the service falls back to rules; invalid AI output is never cached.
+  With AI off, the rules path runs directly.
+- Rules-only extraction reads the description with the same skill vocabulary the
+  resumes use, splits must-have from nice-to-have by section heading, and degrades
+  gracefully when there are no headings.
 - Scoring is plain arithmetic over parsed data, so the same inputs always give the
   same number and the gap list is explainable.
+- Requirements with no vocabulary mapping become `unknown`, not `missing`, and do not
+  lower coverage. This keeps degrees and soft skills from silently punishing a resume.
 - The resume's own target signal (headline + filename role) counts toward alignment,
   because three variants of the same person exist for exactly that reason.
+- Every match is stored as a `JobMatchRun` snapshot. Manual selection is recorded on
+  that run and wins over the suggestion; M5 copies it onto the application.
 - A threshold never hides results. Always show the top candidates; a low best score
   means "no strong match", which is information, not an error.
 
