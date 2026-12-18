@@ -129,6 +129,12 @@ Chrome scopes per profile.
 | GET | `/api/v1/jobs/:id/match` | `X-Workspace-Token` | Latest match run, or `null` |
 | POST | `/api/v1/jobs/:id/match` | `X-Workspace-Token` | Rank all parsed resumes and store a snapshot |
 | POST | `/api/v1/jobs/:id/select` | `X-Workspace-Token` | Record the chosen resume on the latest run |
+| POST | `/api/v1/applications` | `X-Workspace-Token` | Create an Application in FILLING from the last match selection |
+| GET | `/api/v1/applications` | `X-Workspace-Token` | List applications for this workspace |
+| GET | `/api/v1/applications/:id` | `X-Workspace-Token` | One application with its events |
+| POST | `/api/v1/applications/:id/approve` | `X-Workspace-Token` | Issue a short-lived single-use approval token |
+| POST | `/api/v1/applications/:id/verify` | `X-Workspace-Token` | Record confirmation evidence; server decides SUBMITTED / NEEDS_ATTENTION |
+| POST | `/api/v1/applications/:id/submit` | `X-Workspace-Token` | User-confirmed submit attempt recorded as SUBMIT_ATTEMPT |
 
 A token is 32 random bytes, base64url, 43 characters. The service stores only
 `sha256(token)`.
@@ -186,6 +192,27 @@ instead of being silently skipped. No plan can reference another workspace's doc
 7. Stop the service and click **Scan this application form** — an error must appear,
    not an empty plan.
 
+## Smoke test (M5 — approval, submission, tracking)
+
+1. After a successful M4 fill, open the popup's **History** card. Expect the application
+   for this job to appear with status `FILLING` or `NEEDS_REVIEW` and the chosen resume's
+   version listed.
+2. Click **Approve**. Expect a one-time confirmation: the approval is single-use and
+   expires shortly. Nothing is submitted yet.
+3. Submit the form through the page's own submit button (the extension does not click it
+   for you). Then confirm in the popup: paste the confirmation URL or success text.
+4. Expect the server to record `SUBMITTED` only when the evidence matches (Greenhouse
+   confirmation URL pattern or success text). With no evidence or a mismatch, expect
+   `NEEDS_ATTENTION` and nothing counted toward the daily limit.
+5. Open the same job again and try to apply. Expect a block before filling, showing the
+   original application and its status. Duplicate attempts update the same record and
+   append events — never a parallel application.
+6. With the service stopped, opening an application detail must not submit anything and
+   must show the service error rather than stale status.
+7. History detail shows the exact `DocumentVersion` attached (file name, format, mtime),
+   the match score and band, and the event list (fill, approval, submit attempt,
+   confirmation).
+
 ## Useful commands
 
 | Command | Effect |
@@ -217,5 +244,7 @@ permission (it is declared in `wxt.config.ts`; rebuild after changing it).
 ## Not implemented yet
 
 M0–M4 cover the handshake, resume folder scanning and parsing, job capture, resume
-matching, and autofill planning/filling. Approval and submission arrive in M5. See
-`docs/CHECKLIST.md`.
+matching, and autofill planning/filling. M5 adds the application record, the
+evidence-gated `SUBMITTED` rule, single-use approval, daily-limit enforcement, blocking
+before filling, and the history view. Reporting, the second adapter and hardening are M6.
+See `docs/CHECKLIST.md`.

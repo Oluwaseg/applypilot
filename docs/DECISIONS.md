@@ -6,6 +6,16 @@ Format: ID · date · decision · context · consequences.
 
 ---
 
+## ADR-016 · 2026-12-18 · M5: application record, single-use approval, evidence-gated SUBMITTED
+
+**Decision:** M5 introduces the `Application` record (one per `workspaceId + jobId`) with an evidence-based state machine, a short-lived single-use approval token, and an append-only `ApplicationEvent` audit trail. The extension never auto-submits: the user triggers the page's own submit control, then confirms submission and confirms/pastes the confirmation evidence. The server decides `SUBMITTED` only when evidence matches (URL pattern, success text, or adapter success selector); otherwise `NEEDS_ATTENTION`. Only `SUBMITTED` counts toward the daily workspace limit, which is checked before filling. Duplicate attempts update the same record and are blocked before filling, showing the original application.
+
+**Context:** ADR-008 (human approval before every submission) and ADR-002 (evidence-based status) are now implemented in code. M4 produces filled values; M5 owns the gate, the evidence, and the tracking.
+
+**Consequences:** Each job can have at most one application per workspace. Reopening a failed or attention-needing application continues the same record and appends events — never a parallel application. Evidence is redacted before logging (no emails, phones, resume text). The approval token expires after a short TTL and is invalidated after one use.
+
+---
+
 ## ADR-015 · 2026-12-10 · Autofill plans are server-side; AI only interprets, never invents
 
 **Decision:** The extension detects field descriptors on demand and posts them to
