@@ -411,13 +411,31 @@ function AutofillCard({ jobId }: { jobId: string }) {
                   </div>
 
                   {fillResult && (
-                    <p className={`fill-summary ${fillResult.failed > 0 || fillResult.fileOk === false ? "bad" : "ok"}`}>
-                      {fillResult.failed > 0
-                        ? `${fillResult.failed} field${fillResult.failed === 1 ? "" : "s"} could not be filled.`
-                        : "All planned fields were filled."}
-                      {fillResult.fileOk === false && " Resume upload failed — do not submit."}
-                      {missingResume && " The resume input was not confirmed."}
-                    </p>
+                    <div className={`fill-summary ${fillResult.failed > 0 || fillResult.fileOk === false ? "bad" : "ok"}`}>
+                      <p>
+                        {fillResult.failed > 0
+                          ? `${fillResult.failed} field${fillResult.failed === 1 ? "" : "s"} could not be filled.`
+                          : "All planned fields were filled."}
+                        {fillResult.fileOk === false && " Resume upload failed — do not submit."}
+                        {missingResume && " The resume input was not confirmed."}
+                      </p>
+                      {fillResult.failed > 0 && (
+                        <ul className="small">
+                          {fillResult.results
+                            .filter((result) => !result.ok)
+                            .slice(0, 8)
+                            .map((result) => {
+                              const field = plan?.fields.find((candidate) => candidate.fieldId === result.fieldId);
+                              return (
+                                <li key={result.fieldId}>
+                                  {field?.label ?? result.fieldId}
+                                  {result.error ? ` — ${result.error}` : ""}
+                                </li>
+                              );
+                            })}
+                        </ul>
+                      )}
+                    </div>
                   )}
                 </>
               )}

@@ -263,25 +263,37 @@ export function fillForm(payload: {
 
   const setNativeValue = (element: HTMLElement, value: string): boolean => {
     if (element instanceof HTMLSelectElement) {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(
-        element,
-        value,
-      );
-      if (element.value !== value) {
-        const option = Array.from(element.options).find(
-          (candidate) => candidate.value === value,
+      const wanted = clean(value);
+      const options = Array.from(element.options);
+      const match =
+        options.find((candidate) => candidate.value === value) ??
+        options.find((candidate) => clean(candidate.value) === wanted) ??
+        options.find((candidate) => clean(candidate.textContent) === wanted) ??
+        options.find((candidate) => {
+          const label = clean(candidate.textContent);
+          return label.length > 0 && (label.includes(wanted) || wanted.includes(label));
+        });
+
+      if (match) {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(
+          element,
+          match.value,
         );
-        if (option) option.selected = true;
-      }
-      if (element.value !== value) {
-        try {
-          element.value = value;
-        } catch {
-          // A select with no matching option keeps its current value.
+        if (element.value !== match.value) match.selected = true;
+        if (element.value !== match.value) {
+          try {
+            element.value = match.value;
+          } catch {
+            // A select with no matching option keeps its current value.
+          }
         }
+        dispatch(element);
+        return element.value === match.value;
       }
+
+      // No matching option. Don't guess; report the failure.
       dispatch(element);
-      return element.value === value;
+      return false;
     }
 
     let setter: ((this: HTMLElement, value: string) => void) | undefined;
@@ -293,30 +305,56 @@ export function fillForm(payload: {
       element.textContent = value;
     }
 
-    if (setter) {
-      setter.call(element, value);
-    } else if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
-      element.textContent = value;
+    const apply = (next: string): void => {
+      if (setter) {
+        setter.call(element, next);
+      } else if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
+        element.textContent = next;
+      }
+      if (
+        (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
+        element.value !== next
+      ) {
+        try {
+          element.value = next;
+        } catch {
+          // The field rejects programmatic values; report the failure instead.
+        }
+      }
+      dispatch(element);
+    };
+
+    apply(value);
+
+    // Some masked/controlled inputs (notably phone fields) normalise or reject the
+    // exact string. Accept the result when the meaningful content landed.
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+      const actual = element.value;
+      if (actual === value) return true;
+      const normalise = (text: string): string => text.replace(/\s+/g, " ").trim();
+      if (normalise(actual) === normalise(value)) return true;
+      const digits = (text: string): string => text.replace(/\D/g, "");
+      const wantedDigits = digits(value);
+      const actualDigits = digits(actual);
+      const phoneLike =
+        element instanceof HTMLInputElement &&
+        (element.type === "tel" || /phone|mobile|tel/i.test(`${element.name} ${element.id} ${element.autocomplete}`));
+      if (wantedDigits.length >= 7 && actualDigits === wantedDigits) return true;
+      if (phoneLike && wantedDigits.length >= 7 && actualDigits.length >= 7 && actualDigits.endsWith(wantedDigits.slice(-10))) {
+        return true;
+      }
+      // Last resort for masked inputs: try the digits-only form.
+      if (phoneLike && wantedDigits.length >= 7 && actualDigits !== wantedDigits) {
+        apply(wantedDigits);
+        const retryDigits = digits(element.value);
+        if (retryDigits === wantedDigits || (retryDigits.length >= 7 && retryDigits.endsWith(wantedDigits.slice(-10)))) {
+          return true;
+        }
+      }
+      return false;
     }
 
-    // Some DOM implementations and custom elements do not expose the
-    // prototype setter. Fall back to assignment so the value still lands.
-    if (
-      (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
-      element.value !== value
-    ) {
-      try {
-        element.value = value;
-      } catch {
-        // The field rejects programmatic values; report the failure instead.
-      }
-    }
-    dispatch(element);
-    return (
-      (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
-        ? element.value
-        : element.textContent) === value
-    );
+    return element.textContent === value;
   };
 
   const setRadio = (element: HTMLInputElement, value: string): boolean => {
