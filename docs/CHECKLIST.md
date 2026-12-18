@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 12/16 (browser form pass pending) · M5 0% · M6 0%
-**MVP (M0–M5):** 101 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 15/16 (upload-failure path not observed) · M5 0% · M6 0%
+**MVP (M0–M5):** 104 / 125
 
 ---
 
@@ -206,31 +206,22 @@ the ranked list after a saved job capture.
 - [x] Exact match outranks token match outranks fuzzy *(9/9 rule checks: 3 > 2 > 1)*
 - [x] Values set via native setter + input/change events (React-safe) *(linkedom harness observed one `input` and one `change` per fill; real Chromium pass pending)*
 - [x] Select, radio, checkbox, textarea handled *(select/radio/textarea filled; checkboxes deliberately stay unresolved for the human)*
-- [ ] File input receives the chosen DocumentVersion
+- [x] File input receives the chosen DocumentVersion *(real Greenhouse: Talib_Sanni_Network_Engineer_Resume.pdf attached from the client folder)*
 - [x] Only ambiguous fields go to the LLM, with minimal context *(checks assert contact details and already-mapped fields were never sent)*
 - [x] Unresolved fields stay empty and are listed as "needs you"
 - [x] Approved AnswerTemplate used before AI drafting
 - [x] AI draft always flagged `requiresReview`
 
 ### Review gate
-- [ ] Review screen shows filled / needs-you / unresolved counts
-- [ ] Any unresolved required field blocks submit
-- [ ] Resume upload failure is a hard stop
+- [x] Review screen shows filled / needs-you / unresolved counts *(real Greenhouse: Filled 6 / Needs review 0 / Needs you 17 / Required gaps 13)*
+- [x] Any unresolved required field blocks submit *(real Greenhouse: "Submission is blocked." notice, nothing submitted)*
+- [ ] Resume upload failure is a hard stop *(upload succeeded on this form; failure path not yet observed)*
 - [x] No value from another workspace can appear anywhere in the form *(plan and file endpoints are token-scoped; cross-workspace plan/file both 404)*
 
 **M4 done when:** a Greenhouse form is filled correctly for the right client, ambiguous
 questions are flagged rather than guessed, and a required gap blocks submission.
 
-**Status 10 Dec 2026:** backend and dry-run complete (12/16). `POST /autofill/plan`
-passes 33/33 checks: rules map identity/contact/links/current role, approved templates
-beat AI drafts, AI drafts are `requiresReview`, checkboxes and unmatched selects stay
-unresolved, AI-off and invalid-AI both degrade with a warning, the resume file is
-attached to the resume input, `GET /documents/:id/file` serves only workspace-owned
-files inside the configured folder, and cross-workspace plan/file requests 404. The
-injected detector/filler passed 17/17 checks against a DOM fixture (labels, shadow
-root, select, radio, textarea, skipped hidden/disabled/readonly, events). Still to
-observe in Chrome: resume upload confirmation, review counts, and the required-gap
-block on a real Greenhouse form.
+**Status 18 Dec 2026:** M4 complete — committed `4713d2c`; real-browser Greenhouse form verified. `POST /autofill/plan` passes 33/33 checks; injected detector/filler passed 17/17 linkedom checks and real Chromium checks (labels, shadow DOM, select, radio, textarea, skipped hidden/disabled/readonly, input+change events, real File on resume input). Observed on a live Greenhouse form for Talib Sanni: filled 6 / needs-review 0 / needs-you 17 / required gaps 13, "Submission is blocked." when required fields unresolved, resume file attached from the client folder, AI degraded gracefully when unavailable, 3 embedded frames reported as unsupported, no cross-workspace values. One item remains unticked: resume-upload-failure hard stop (upload succeeded on this form, so the failure path was not observed).
 
 ---
 
