@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MESSAGES } from "@applypilot/constants";
+import { MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
 import type {
   JobCaptureResultDto,
   JobExtractResponseDto,
@@ -130,7 +130,6 @@ export default function JobCapture() {
       setError("Job title and company are required.");
       return;
     }
-
     setBusy("save");
     setError(null);
     setNotice(null);
@@ -160,6 +159,7 @@ export default function JobCapture() {
     setResult(response.data);
     setDraft(null);
     setNotice(null);
+    await chrome.storage.local.set({ [STORAGE_KEYS.lastJobId]: response.data.job.id });
   }
 
   return (

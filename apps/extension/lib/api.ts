@@ -6,8 +6,12 @@ import {
 } from "@applypilot/constants";
 import type {
   ApiErrorBody,
+  AutofillPlanDto,
+  DetectedFieldDto,
   DocumentDto,
+  FillFormPayloadDto,
   JobCaptureResultDto,
+  JobDto,
   JobListDto,
   JobRequirementsDto,
   JobSnapshotInput,
@@ -141,10 +145,11 @@ export async function registerWorkspace(name: string): Promise<StatusResponse> {
   }
 
   await cacheWorkspace(result.data.workspace);
+  await chrome.storage.local.remove(STORAGE_KEYS.lastJobId);
   return { status: "connected", workspace: result.data.workspace, apiOrigin };
 }
 
-async function authed<T>(path: string, init: RequestInit = {}): Promise<RequestResult<T>> {
+async function authed<T>(path: string, init: RequestOptions = {}): Promise<RequestResult<T>> {
   const token = await getToken();
   if (!token) {
     return { ok: false, status: 401, error: "This profile has no workspace token yet" };
@@ -241,6 +246,79 @@ export function selectResume(
     body: JSON.stringify({ documentId }),
   });
 }
+
+export function getJob(jobId: string): Promise<RequestResult<JobDto>> {
+  return authed<JobDto>(`/jobs/${encodeURIComponent(jobId)}`, { method: "GET" });
+}
+
+export interface AutofillPlanRequest {
+  jobId?: string | null;
+  documentId: string;
+  fields: DetectedFieldDto[];
+  page?: { iframeCount: number; unsupportedShadowRoots: number };
+}
+
+export function planAutofill(
+  input: AutofillPlanRequest,
+): Promise<RequestResult<AutofillPlanDto>> {
+  return authed<AutofillPlanDto>("/autofill/plan", {
+    method: "POST",
+    body: JSON.stringify(input),
+    timeoutMs: 45000,
+  });
+}
+
+export interface DocumentFileResult {
+  ok: boolean;
+  base64?: string;
+  mime?: string;
+  fileName?: string;
+  error?: string;
+}
+
+/** Fetches resume bytes with the workspace token for an in-page File object. */
+export async function fetchDocumentFile(
+  downloadPath: string,
+): Promise<DocumentFileResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, error: "This profile has no workspace token yet" };
+  const origin = await getApiOrigin();
+
+  try {
+    const response = await fetch(`${origin}${API_BASE_PATH}${downloadPath}`, {
+      headers: { [WORKSPACE_TOKEN_HEADER]: token },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      return { ok: false, error: `Resume download failed with ${response.status}` };
+    }
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength > 15 * 1024 * 1024) {
+      return { ok: false, error: "Resume file is larger than 15 MB" };
+    }
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunk = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const encoded = /filename="([^"]+)"/i.exec(disposition)?.[1] ?? "";
+    return {
+      ok: true,
+      base64: btoa(binary),
+      mime: response.headers.get("Content-Type") ?? "application/octet-stream",
+      fileName: encoded ? decodeURIComponent(encoded) : "resume",
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Network error",
+    };
+  }
+}
+
+export type { FillFormPayloadDto, DetectedFieldDto };
 
 export interface PageAccessResult {
   ok: boolean;

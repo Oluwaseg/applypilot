@@ -121,10 +121,21 @@ user clicks extension on a job page
   → user picks resume (default: best)
   → POST /jobs/:id/select     { documentId }
       records the choice on the latest run; manual override wins
-  → POST /applications        { jobId, documentVersionId }
+  → user opens the employer's application form
+  → background injects the field detector into the active tab (executeScript)
+      returns descriptors: name, id, label, placeholder, aria-label, type,
+      required, options, open shadow-DOM path; embedded iframes are reported
+  → POST /autofill/plan       { jobId, documentId, fields }
+      server maps against that workspace's parsed resume by rules, then approved
+      answer templates, then AI only for ambiguous fields
+      returns values + source + requiresReview + unresolved, plus the file to upload
+  → background injects the filler with the returned values
+      native setters + input/change/blur events; file input receives
+      GET /documents/:id/file bytes as a File
+  → popup shows review: filled / needs-you / unresolved counts
+      a required unresolved field or failed resume upload blocks submission
+  → POST /applications        { jobId, documentVersionId }        (M5)
       creates Application in FILLING, records event
-  → background sends field mappings to content script; it fills
-  → user reviews in popup
   → POST /applications/:id/approve
   → content script submits the form
   → content script detects confirmation, reports back
@@ -159,7 +170,7 @@ interface AIProvider {
   extractRequirements(job: JobListing): Promise<JobRequirements>;
   normalizeSkills(raw: string[]): Promise<string[]>;
   draftAnswer(input: AnswerInput): Promise<DraftAnswer>;
-  interpretFields(fields: FormField[], profile: ResumeProfile): Promise<FieldGuess[]>;
+  interpretFields(fields: FormField[], profileHints: ProfileHints): Promise<FieldGuess[]>;
   health(): Promise<{ ok: boolean; model?: string }>;
 }
 ```
@@ -237,18 +248,31 @@ Hybrid, but the score is deterministic. Details in `DATA-MODEL.md` §5–6.
 
 ## 10. Form filling
 
-1. Detect fields: `input`, `select`, `textarea`, file inputs, contenteditable.
+1. Detect fields on demand: `input`, `select`, `textarea`, file inputs and
+   contenteditable, including open shadow roots. Embedded iframes are reported as
+   unsupported rather than silently skipped.
 2. Build a descriptor per field: `name`, `id`, `label`, `placeholder`, `aria-label`,
-   surrounding text, `type`, `required`, options.
-3. Match deterministically against a rule table (`first name`, `given name`, `email`,
-   `phone`, `linkedin`, …), scored by exact > token > fuzzy.
-4. Only ambiguous fields go to the LLM, and only with the descriptor + the relevant
-   profile keys — not the whole profile.
-5. Anything unresolved stays empty and is listed in the review screen as "needs you".
-6. File inputs get the chosen document version; a resume upload that cannot be
-   confirmed is a hard stop.
-7. React-controlled inputs need native setter + event dispatch, not `.value = x`.
-8. Never submit while any required field is unresolved.
+   autocomplete, surrounding text, `type`, `required`, options, and a stable temporary
+   id used to fill it later.
+3. Map server-side against the workspace's parsed resume. A deterministic rule table
+   (first/given name, last/family name, email, phone, location, LinkedIn, GitHub,
+   portfolio, authorization, current role) is scored exact > token > fuzzy. The server
+   resolves the document by `workspaceId + documentId`, so no value can leak between
+   workspaces.
+4. Approved `AnswerTemplate` rows are checked before any drafting. Only fields still
+   ambiguous after rules and templates go to the LLM, and only with the descriptor plus
+   the relevant profile keys — never the whole profile, phone, email or links.
+5. AI output may only map a field to a known candidate key or draft an answer for an
+   open question. It may not invent dates, degrees, certifications, authorization or
+   salary history. Every AI result is `requiresReview: true`.
+6. Anything unresolved stays empty and is listed in the review screen as "needs you".
+7. File inputs get the chosen document version. The extension fetches the bytes from
+   the token-scoped `GET /documents/:id/file` endpoint and constructs a real `File` in
+   the page; a resume upload that cannot be confirmed is a hard stop.
+8. React-controlled inputs need native setter + event dispatch, not `.value = x`.
+9. Never submit while any required field is unresolved or the resume upload failed.
+10. Detection and filling are injected on demand through `activeTab` + `scripting`.
+    There is no persistent content script and no background browsing.
 
 ## 11. Duplicate detection
 

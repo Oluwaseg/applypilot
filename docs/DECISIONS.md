@@ -6,6 +6,27 @@ Format: ID · date · decision · context · consequences.
 
 ---
 
+## ADR-015 · 2026-12-10 · Autofill plans are server-side; AI only interprets, never invents
+
+**Decision:** The extension detects field descriptors on demand and posts them to
+`POST /autofill/plan`. The service loads the chosen document by workspace token,
+applies the deterministic rule table, then approved answer templates, and sends only
+the remaining ambiguous fields to the LLM. AI may map a field to a known candidate key
+or draft an answer for an open question; every AI value is `requiresReview: true`.
+v1 traverses open shadow roots and reports embedded iframes as unsupported. Resume
+bytes are served by a token-scoped document endpoint, not by exposing file paths.
+
+**Context:** Mapping in the page would either put the whole profile in the content
+script or duplicate the rules. Cross-workspace safety is easier to enforce when the
+document id is resolved server-side. Local file paths cannot be attached to a page
+file input, and AI must not receive phone, email or links just to label a field.
+
+**Consequences:** Filling needs one planning round trip. Mapping is testable without
+a browser. Cross-origin iframes remain a visible manual step instead of a silent gap.
+The same plan shape is what M5 records on the application.
+
+---
+
 ## ADR-014 · 2026-12-10 · Every ranking is a stored snapshot; selection is explicit
 
 **Decision:** `POST /jobs/:id/match` writes a `JobMatchRun` containing the exact ranked

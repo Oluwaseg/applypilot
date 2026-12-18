@@ -113,9 +113,14 @@ Chrome scopes per profile.
 | GET | `/api/v1/documents` | `X-Workspace-Token` | List cached resumes |
 | POST | `/api/v1/documents/scan` | `X-Workspace-Token` | Scan the configured folder |
 | GET | `/api/v1/documents/:id` | `X-Workspace-Token` | One resume |
+| GET | `/api/v1/documents/:id/file` | `X-Workspace-Token` | Version bytes for a resume upload (inside the folder only) |
 | PATCH | `/api/v1/documents/:id/override` | `X-Workspace-Token` | Store manual corrections |
 | POST | `/api/v1/documents/merge` | `X-Workspace-Token` | Merge two cached resumes |
 | POST | `/api/v1/documents/:id/split` | `X-Workspace-Token` | Split out one file format |
+| GET | `/api/v1/answer-templates` | `X-Workspace-Token` | List approved/draft answers |
+| POST | `/api/v1/answer-templates` | `X-Workspace-Token` | Create an answer template |
+| DELETE | `/api/v1/answer-templates/:id` | `X-Workspace-Token` | Delete an answer template |
+| POST | `/api/v1/autofill/plan` | `X-Workspace-Token` | Map detected fields to the chosen resume |
 | GET | `/api/v1/jobs` | `X-Workspace-Token` | List captured jobs (newest first) |
 | POST | `/api/v1/jobs/capture` | `X-Workspace-Token` | Create or update a job from a confirmed snapshot |
 | GET | `/api/v1/jobs/:id` | `X-Workspace-Token` | One captured job |
@@ -153,6 +158,34 @@ match writes a `JobMatchRun` snapshot; selecting a resume records it on the late
 run as `suggested` or `manual`. A best score below 60 is shown as "no strong match"
 and never blocks a manual choice.
 
+Autofill plans are built server-side from field descriptors the extension injects on
+demand. The service resolves the chosen document by workspace token, applies the rule
+table, then approved answer templates, and only then asks the LLM about fields that are
+still ambiguous. AI values are always `requiresReview`; AI never receives email, phone
+or already-mapped fields. Checkboxes and authorization questions without a clear option
+stay empty for the human. The resume is served as bytes by `GET /documents/:id/file`
+and attached as a real `File` in the page; a failed download or unconfirmed upload is a
+hard stop. Open shadow roots are traversed; embedded iframes are counted and reported
+instead of being silently skipped. No plan can reference another workspace's document.
+
+## Smoke test (M4 — autofill)
+
+1. Capture a job (M2), rank the resumes and choose one (M3). The popup keeps the last
+   captured job as the autofill target even after you navigate away and reopen it.
+2. Open the employer's application form in the active tab. Open the popup and confirm
+   the **Autofill application** card names that job and the chosen resume.
+3. Click **Scan this application form**. Expect filled / needs-review / needs-you /
+   required-gap counts and a field list; text fields show the matched profile value.
+4. Click **Fill this form**. Expect the page's name, email, phone, location, links,
+   current role and resume input to be populated. React-controlled inputs must not
+   revert on blur.
+5. Any field listed under **Needs you** must remain empty on the page. A required gap
+   must show the red **Submission is blocked** notice, and nothing may be submitted.
+6. With the Free-LLM Router stopped or AI disabled, the known fields must still fill;
+   open questions stay under **Needs you** and a warning explains why.
+7. Stop the service and click **Scan this application form** — an error must appear,
+   not an empty plan.
+
 ## Useful commands
 
 | Command | Effect |
@@ -183,5 +216,6 @@ permission (it is declared in `wxt.config.ts`; rebuild after changing it).
 
 ## Not implemented yet
 
-M0–M3 cover the handshake, resume folder scanning and parsing, job capture, and
-resume matching. Autofill and submission arrive in M4–M5. See `docs/CHECKLIST.md`.
+M0–M4 cover the handshake, resume folder scanning and parsing, job capture, resume
+matching, and autofill planning/filling. Approval and submission arrive in M5. See
+`docs/CHECKLIST.md`.

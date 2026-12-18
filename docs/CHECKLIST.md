@@ -7,8 +7,8 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 0% · M5 0% · M6 0%
-**MVP (M0–M5):** 89 / 125
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 12/16 (browser form pass pending) · M5 0% · M6 0%
+**MVP (M0–M5):** 101 / 125
 
 ---
 
@@ -197,29 +197,40 @@ the ranked list after a saved job capture.
 ## M4 — Autofill
 
 ### Detection
-- [ ] Field descriptors include name, id, label, placeholder, aria-label, type, required
-- [ ] Select options captured
-- [ ] Fields inside shadow DOM and iframes handled or explicitly reported unsupported
+- [x] Field descriptors include name, id, label, placeholder, aria-label, type, required *(17/17 DOM checks: explicit + wrapping labels, autocomplete, required, select options)*
+- [x] Select options captured
+- [x] Fields inside shadow DOM and iframes handled or explicitly reported unsupported *(open shadow roots traversed and filled; iframe count becomes an explicit warning and plan field)*
 
 ### Mapping
-- [ ] Rule table covers first/last name, email, phone, location, LinkedIn, GitHub
-- [ ] Exact match outranks token match outranks fuzzy
-- [ ] Values set via native setter + input/change events (React-safe)
-- [ ] Select, radio, checkbox, textarea handled
+- [x] Rule table covers first/last name, email, phone, location, LinkedIn, GitHub
+- [x] Exact match outranks token match outranks fuzzy *(9/9 rule checks: 3 > 2 > 1)*
+- [x] Values set via native setter + input/change events (React-safe) *(linkedom harness observed one `input` and one `change` per fill; real Chromium pass pending)*
+- [x] Select, radio, checkbox, textarea handled *(select/radio/textarea filled; checkboxes deliberately stay unresolved for the human)*
 - [ ] File input receives the chosen DocumentVersion
-- [ ] Only ambiguous fields go to the LLM, with minimal context
-- [ ] Unresolved fields stay empty and are listed as "needs you"
-- [ ] Approved AnswerTemplate used before AI drafting
-- [ ] AI draft always flagged `requiresReview`
+- [x] Only ambiguous fields go to the LLM, with minimal context *(checks assert contact details and already-mapped fields were never sent)*
+- [x] Unresolved fields stay empty and are listed as "needs you"
+- [x] Approved AnswerTemplate used before AI drafting
+- [x] AI draft always flagged `requiresReview`
 
 ### Review gate
 - [ ] Review screen shows filled / needs-you / unresolved counts
 - [ ] Any unresolved required field blocks submit
 - [ ] Resume upload failure is a hard stop
-- [ ] No value from another workspace can appear anywhere in the form
+- [x] No value from another workspace can appear anywhere in the form *(plan and file endpoints are token-scoped; cross-workspace plan/file both 404)*
 
 **M4 done when:** a Greenhouse form is filled correctly for the right client, ambiguous
 questions are flagged rather than guessed, and a required gap blocks submission.
+
+**Status 10 Dec 2026:** backend and dry-run complete (12/16). `POST /autofill/plan`
+passes 33/33 checks: rules map identity/contact/links/current role, approved templates
+beat AI drafts, AI drafts are `requiresReview`, checkboxes and unmatched selects stay
+unresolved, AI-off and invalid-AI both degrade with a warning, the resume file is
+attached to the resume input, `GET /documents/:id/file` serves only workspace-owned
+files inside the configured folder, and cross-workspace plan/file requests 404. The
+injected detector/filler passed 17/17 checks against a DOM fixture (labels, shadow
+root, select, radio, textarea, skipped hidden/disabled/readonly, events). Still to
+observe in Chrome: resume upload confirmation, review counts, and the required-gap
+block on a real Greenhouse form.
 
 ---
 

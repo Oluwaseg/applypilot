@@ -325,11 +325,35 @@ goes wrong.
 Lookup order when filling: approved template → AI draft (flagged for review) →
 leave empty and ask.
 
+### Autofill plan (ephemeral)
+
+`POST /autofill/plan` returns a plan but does not persist it. M5 copies the plan and
+review state onto the application.
+
+```
+fields: [{
+  fieldId, label, type, required,
+  value,                         // string, or option value for select/radio
+  source: rules | template | ai,
+  requiresReview,                // true for every AI value
+  matchedField?                  // candidate key used by the rules/AI mapper
+}]
+unresolved: [{ fieldId, label, type, required }]
+counts: { total, filled, needsReview, unresolved, requiredUnresolved }
+file?: { documentId, versionId, fileName, mime, downloadPath }
+```
+
+`requiredUnresolved > 0` or an upload failure blocks submission. A file input is never
+treated as filled just because a path was chosen; the page must confirm the File.
+
 ## 9. Storage rules
 
 - SQLite file and resume folders live outside the repo, under `storage/` or the
   original client folder. Neither is committed.
 - Resume binaries are never stored in the database; only paths and hashes.
+- Document bytes are served only by the token-scoped `GET /documents/:id/file`
+  endpoint, only for versions belonging to the requesting workspace, and only inside
+  the configured resume folder.
 - Deleting a workspace archives it. Purging requires an explicit, typed confirmation.
 - Tailored versions are files under `<root>/tailored/`, with the version row pointing
   at them.

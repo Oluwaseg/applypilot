@@ -3,6 +3,7 @@ import { MESSAGES } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
 import { testPageAccess, type PageAccessResult } from "../../lib/api";
 import JobCapture from "./JobCapture";
+import AutofillPanel from "./AutofillPanel";
 
 type Phase = "loading" | "ready";
 
@@ -149,6 +150,7 @@ export default function App() {
           </section>
 
           <JobCapture />
+          <AutofillPanel />
         </>
       )}
 

@@ -21,6 +21,7 @@ model Workspace {
   jobs      Job[]
   jobRequirements JobRequirements[]
   jobMatchRuns JobMatchRun[]
+  answerTemplates AnswerTemplate[]
 
   @@index([archivedAt])
 }
@@ -152,4 +153,20 @@ model JobMatchRun {
   job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, jobId, createdAt])
+}
+
+model AnswerTemplate {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  questionPattern String
+  answer          String
+  tags            String    @default("[]")
+  approved        Boolean   @default(false)
+  lastUsedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, approved])
 }

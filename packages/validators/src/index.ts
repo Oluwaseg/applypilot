@@ -3,6 +3,7 @@ import { z } from "zod";
 export * from "./resume.js";
 export * from "./job.js";
 export * from "./requirements.js";
+export * from "./autofill.js";
 
 export const RegisterWorkspaceSchema = z.object({
   name: z

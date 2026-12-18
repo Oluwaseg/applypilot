@@ -39,6 +39,7 @@ export const STORAGE_KEYS = {
   workspaceId: "ap.workspaceId",
   workspaceName: "ap.workspaceName",
   apiOrigin: "ap.apiOrigin",
+  lastJobId: "ap.lastJobId",
 } as const;
 
 export const MESSAGES = {
@@ -53,6 +54,8 @@ export const MESSAGES = {
   documentSplit: "documents/split",
   jobExtract: "jobs/extract",
   jobCapture: "jobs/capture",
+  formDetect: "form/detect",
+  formFill: "form/fill",
 } as const;
 
 /**

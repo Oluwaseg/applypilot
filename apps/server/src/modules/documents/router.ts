@@ -1,12 +1,16 @@
 import { Router } from "express";
+import { createReadStream } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { sep } from "node:path";
 import {
   ConfigureFolderSchema,
   DocumentOverrideSchema,
   MergeDocumentsSchema,
   SplitDocumentSchema,
 } from "@applypilot/validators";
+import { prisma } from "../../db/prisma.js";
+import { badRequest, forbidden, notFound } from "../../lib/errors.js";
 import { requireWorkspace } from "../../middleware/workspace.js";
-import { badRequest } from "../../lib/errors.js";
 import {
   getDocumentDto,
   listDocuments,
@@ -43,6 +47,55 @@ documentsRouter.post("/scan", async (req, res, next) => {
 documentsRouter.get("/:id", async (req, res, next) => {
   try {
     res.json(await getDocumentDto(req.workspace!.id, req.params.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Serves the selected version's bytes for a file input. The version must belong
+ * to the requesting workspace and resolve inside the configured resume folder.
+ */
+documentsRouter.get("/:id/file", async (req, res, next) => {
+  try {
+    const workspace = req.workspace!;
+    const document = await prisma.document.findFirst({
+      where: { id: req.params.id, workspaceId: workspace.id },
+      include: { versions: true },
+    });
+    if (!document) throw notFound("Document not found");
+
+    if (!workspace.rootPath) {
+      throw badRequest("No resume folder configured for this workspace");
+    }
+
+    const wanted = String(req.query.format ?? "").toUpperCase();
+    const version =
+      document.versions.find((candidate) => candidate.format === wanted) ??
+      document.versions.find((candidate) => candidate.format === "PDF") ??
+      document.versions[0];
+    if (!version) throw notFound("No file for this document");
+
+    const [root, path] = await Promise.all([
+      realpath(workspace.rootPath),
+      realpath(version.path),
+    ]);
+    if (path !== root && !path.startsWith(`${root}${sep}`)) {
+      throw forbidden("FILE_OUTSIDE_ROOT", "Document is outside the resume folder");
+    }
+
+    const info = await stat(path);
+    const mime =
+      version.format === "PDF"
+        ? "application/pdf"
+        : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Content-Length", String(info.size));
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${encodeURIComponent(path.split(sep).pop() ?? "resume")}"`,
+    );
+    createReadStream(path).pipe(res);
   } catch (error) {
     next(error);
   }

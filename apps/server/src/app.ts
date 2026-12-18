@@ -8,6 +8,8 @@ import { healthRouter } from "./modules/health/router.js";
 import { workspacesRouter } from "./modules/workspaces/router.js";
 import { documentsRouter } from "./modules/documents/router.js";
 import { jobsRouter } from "./modules/jobs/router.js";
+import { autofillRouter } from "./modules/autofill/router.js";
+import { answerTemplatesRouter } from "./modules/autofill/templates-router.js";
 
 function isAllowedOrigin(origin: string | undefined): boolean {
   // Non-browser clients (curl, tests) send no Origin header.
@@ -40,6 +42,8 @@ export function createApp() {
   app.use(`${API_BASE_PATH}/workspaces`, workspacesRouter);
   app.use(`${API_BASE_PATH}/documents`, documentsRouter);
   app.use(`${API_BASE_PATH}/jobs`, jobsRouter);
+  app.use(`${API_BASE_PATH}/autofill`, autofillRouter);
+  app.use(`${API_BASE_PATH}/answer-templates`, answerTemplatesRouter);
 
   app.use((_req, res) => {
     res.status(404).json({

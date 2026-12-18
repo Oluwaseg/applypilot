@@ -1,5 +1,11 @@
 import { MESSAGES } from "@applypilot/constants";
-import type { CaptureJobInput, JobExtractResponseDto } from "@applypilot/shared-types";
+import type {
+  CaptureJobInput,
+  DetectFormResponseDto,
+  FillFormPayloadDto,
+  FillFormResponseDto,
+  JobExtractResponseDto,
+} from "@applypilot/shared-types";
 import {
   captureJob,
   getStatus,
@@ -13,6 +19,7 @@ import {
   type RequestResult,
 } from "../lib/api";
 import { extractJobSnapshot } from "../lib/extract";
+import { detectFormFields, fillForm } from "../lib/form";
 
 async function extractFromActiveTab(): Promise<JobExtractResponseDto> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -43,6 +50,86 @@ async function extractFromActiveTab(): Promise<JobExtractResponseDto> {
       ok: false,
       url,
       error: error instanceof Error ? error.message : "Could not read this page",
+    };
+  }
+}
+
+async function detectFromActiveTab(): Promise<DetectFormResponseDto> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = tab?.url ?? "";
+  if (!tab?.id) return { ok: false, url, error: "No active tab" };
+  if (!/^https?:/i.test(url)) {
+    return { ok: false, url, error: "This page cannot be read. Open the application form." };
+  }
+
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: detectFormFields,
+    });
+    const outcome = results[0]?.result;
+    if (!outcome) {
+      return { ok: false, url, error: "This page returned no form fields" };
+    }
+    return {
+      ok: true,
+      url,
+      title: tab.title,
+      fields: outcome.fields,
+      iframeCount: outcome.iframeCount,
+      unsupportedShadowRoots: outcome.unsupportedShadowRoots,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      url,
+      error: error instanceof Error ? error.message : "Could not read this page",
+    };
+  }
+}
+
+async function fillActiveTab(payload: FillFormPayloadDto): Promise<FillFormResponseDto> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) {
+    return { ok: false, filled: 0, failed: 0, fileOk: null, results: [], error: "No active tab" };
+  }
+  if (!/^https?:/i.test(tab.url ?? "")) {
+    return {
+      ok: false,
+      filled: 0,
+      failed: 0,
+      fileOk: null,
+      results: [],
+      error: "This page cannot be filled",
+    };
+  }
+
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: fillForm,
+      args: [payload],
+    });
+    const outcome = results[0]?.result;
+    if (!outcome) {
+      return {
+        ok: false,
+        filled: 0,
+        failed: 0,
+        fileOk: null,
+        results: [],
+        error: "The page returned no fill result",
+      };
+    }
+    return { ok: true, ...outcome };
+  } catch (error) {
+    return {
+      ok: false,
+      filled: 0,
+      failed: 0,
+      fileOk: null,
+      results: [],
+      error: error instanceof Error ? error.message : "Could not fill this page",
     };
   }
 }
@@ -90,6 +177,21 @@ function extractReply(
       sendResponse({
         ok: false,
         url: "",
+        error: error instanceof Error ? error.message : "Unknown error",
+      }),
+    );
+  return true;
+}
+
+function rawReply<T>(
+  promise: Promise<T>,
+  sendResponse: (response: unknown) => void,
+): true {
+  void promise
+    .then(sendResponse)
+    .catch((error: unknown) =>
+      sendResponse({
+        ok: false,
         error: error instanceof Error ? error.message : "Unknown error",
       }),
     );
@@ -172,6 +274,26 @@ export default defineBackground(() => {
         return false;
       }
       return reply(captureJob(snapshot as CaptureJobInput), sendResponse);
+    }
+
+    if (type === MESSAGES.formDetect) {
+      return rawReply(detectFromActiveTab(), sendResponse);
+    }
+
+    if (type === MESSAGES.formFill) {
+      const payloadFields = payload.payload;
+      if (typeof payloadFields !== "object" || payloadFields === null) {
+        sendResponse({
+          ok: false,
+          filled: 0,
+          failed: 0,
+          fileOk: null,
+          results: [],
+          error: "Fill payload is required",
+        });
+        return false;
+      }
+      return rawReply(fillActiveTab(payloadFields as FillFormPayloadDto), sendResponse);
     }
 
     return false;

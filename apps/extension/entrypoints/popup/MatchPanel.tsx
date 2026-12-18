@@ -127,6 +127,9 @@ export default function MatchPanel({ jobId }: { jobId: string }) {
         ? "Manual choice recorded. It will be used at fill time."
         : "Suggested resume recorded.",
     );
+    window.dispatchEvent(
+      new CustomEvent("applypilot:match-updated", { detail: { jobId } }),
+    );
   }
 
   const best = run?.results[0];

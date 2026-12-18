@@ -1,16 +1,24 @@
 import type {
+  AnswerTemplateCreateInput,
+  FormFieldInput,
   JobRequirementsInput,
   JobSnapshotInput,
   JobSource,
+  PageNotesInput,
   RequirementMode,
   ResumeProfile,
 } from "@applypilot/validators";
 
 export type {
+  AnswerTemplateCreateInput,
   CaptureJobInput,
+  FormFieldInput,
+  FieldOptionInput,
+  FieldTag,
   JobRequirementsInput,
   JobSnapshotInput,
   JobSource,
+  PageNotesInput,
   RequirementItemInput,
   RequirementMode,
 } from "@applypilot/validators";
@@ -207,4 +215,118 @@ export interface MatchRunDto {
 
 export interface MatchRunListDto {
   run: MatchRunDto | null;
+}
+
+/* ---------------------------------------------------------------- autofill */
+
+export type AutofillSource = "rules" | "template" | "ai";
+
+export interface AutofillFieldPlanDto {
+  fieldId: string;
+  label: string;
+  type: string;
+  required: boolean;
+  value: string | null;
+  source: AutofillSource;
+  requiresReview: boolean;
+  matchedField?: string;
+}
+
+export interface AutofillUnresolvedDto {
+  fieldId: string;
+  label: string;
+  type: string;
+  required: boolean;
+}
+
+export interface AutofillCountsDto {
+  total: number;
+  filled: number;
+  needsReview: number;
+  unresolved: number;
+  requiredUnresolved: number;
+}
+
+export interface AutofillFileDto {
+  documentId: string;
+  versionId: string;
+  fileName: string;
+  mime: string;
+  downloadPath: string;
+}
+
+export interface AutofillPlanDto {
+  documentId: string;
+  fields: AutofillFieldPlanDto[];
+  unresolved: AutofillUnresolvedDto[];
+  counts: AutofillCountsDto;
+  file: AutofillFileDto | null;
+  warnings: string[];
+}
+
+export interface DetectedFieldDto {
+  fieldId: string;
+  tag: "input" | "select" | "textarea" | "contenteditable";
+  type: string;
+  name: string;
+  id: string;
+  label: string;
+  placeholder: string;
+  ariaLabel: string;
+  autocomplete: string;
+  required: boolean;
+  options: Array<{ value: string; label: string }>;
+  accept: string;
+}
+
+export interface DetectFormResponseDto {
+  ok: boolean;
+  url: string;
+  title?: string;
+  fields?: DetectedFieldDto[];
+  iframeCount?: number;
+  unsupportedShadowRoots?: number;
+  error?: string;
+}
+
+export interface FillFieldResultDto {
+  fieldId: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface FillFilePayloadDto {
+  name: string;
+  mime: string;
+  base64: string;
+}
+
+export interface FillFormPayloadDto {
+  mappings: Array<{
+    fieldId: string;
+    value: string;
+    type: string;
+    tag: string;
+  }>;
+  file?: (FillFilePayloadDto & { fieldId: string }) | null;
+}
+
+export interface FillFormResponseDto {
+  ok: boolean;
+  filled: number;
+  failed: number;
+  fileOk: boolean | null;
+  results: FillFieldResultDto[];
+  error?: string;
+}
+
+export interface AnswerTemplateDto {
+  id: string;
+  questionPattern: string;
+  answer: string;
+  tags: string[];
+  approved: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
