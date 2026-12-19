@@ -111,14 +111,18 @@ instructions, see [Development](DEVELOPMENT.md).
 
 Contributions and feedback are welcome. You can open an issue to report a bug,
 suggest an improvement, or discuss an idea before starting larger changes. For
-code contributions, please keep pull requests focused and run the relevant
-checks:
+code contributions, please read the [contribution guidelines](CONTRIBUTING.md),
+keep pull requests focused, and run the relevant checks:
 
 ```bash
 pnpm -r typecheck
 pnpm build
 pnpm build:extension
 ```
+
+## License
+
+ApplyPilot is licensed under the [MIT License](LICENSE).
 
 ## Project documentation
 
