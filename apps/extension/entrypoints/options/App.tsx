@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MESSAGES } from "@applypilot/constants";
 import type { StatusResponse, WorkspaceDto } from "@applypilot/shared-types";
 import { getApiOrigin, getToken, setApiOrigin } from "../../lib/api";
+import AnswersPanel from "./AnswersPanel";
 import DocumentsPanel from "./DocumentsPanel";
 
 function send<T>(message: unknown): Promise<T> {
@@ -144,7 +145,10 @@ export default function App() {
       </section>
 
       {status?.status === "connected" && status.workspace && (
-        <DocumentsPanel workspace={status.workspace} onWorkspace={handleWorkspace} />
+        <>
+          <AnswersPanel />
+          <DocumentsPanel workspace={status.workspace} onWorkspace={handleWorkspace} />
+        </>
       )}
 
       <footer>

@@ -1,5 +1,6 @@
 import type { RegisterWorkspaceResponse, WorkspaceDto } from "@applypilot/shared-types";
 import { prisma } from "../../db/prisma.js";
+import type { SavedAnswers } from "@applypilot/validators";
 import { assertDirectory } from "../../lib/directory.js";
 import { hashToken, hashesMatch } from "../../lib/token.js";
 import { badRequest, unauthorized } from "../../lib/errors.js";
@@ -51,4 +52,46 @@ export async function setRootPath(workspaceId: string, rootPath: string): Promis
     include: { settings: true },
   });
   return toWorkspaceDto(updated);
+}
+
+const EMPTY_ANSWERS: SavedAnswers = {
+  salaryExpectation: "",
+  gender: "",
+  hispanicLatino: "",
+  raceEthnicity: "",
+  veteranStatus: "",
+};
+
+function parseAnswers(raw: string | null | undefined): SavedAnswers {
+  if (!raw) return { ...EMPTY_ANSWERS };
+  try {
+    const value = JSON.parse(raw) as Partial<SavedAnswers>;
+    return {
+      salaryExpectation: typeof value.salaryExpectation === "string" ? value.salaryExpectation : "",
+      gender: typeof value.gender === "string" ? value.gender : "",
+      hispanicLatino: typeof value.hispanicLatino === "string" ? value.hispanicLatino : "",
+      raceEthnicity: typeof value.raceEthnicity === "string" ? value.raceEthnicity : "",
+      veteranStatus: typeof value.veteranStatus === "string" ? value.veteranStatus : "",
+    };
+  } catch {
+    return { ...EMPTY_ANSWERS };
+  }
+}
+
+export async function getSavedAnswers(workspaceId: string): Promise<SavedAnswers> {
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  return parseAnswers(settings?.answersJson);
+}
+
+export async function setSavedAnswers(
+  workspaceId: string,
+  answers: SavedAnswers,
+): Promise<SavedAnswers> {
+  const json = JSON.stringify(answers);
+  await prisma.workspaceSettings.upsert({
+    where: { workspaceId },
+    create: { workspaceId, answersJson: json },
+    update: { answersJson: json },
+  });
+  return answers;
 }

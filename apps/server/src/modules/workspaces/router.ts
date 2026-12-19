@@ -2,12 +2,18 @@ import { Router } from "express";
 import {
   ConfigureFolderSchema,
   RegisterWorkspaceSchema,
+  SavedAnswersSchema,
   WorkspaceTokenSchema,
 } from "@applypilot/validators";
 import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
 import { requireWorkspace } from "../../middleware/workspace.js";
 import { badRequest } from "../../lib/errors.js";
-import { registerWorkspace, setRootPath } from "./service.js";
+import {
+  getSavedAnswers,
+  registerWorkspace,
+  setRootPath,
+  setSavedAnswers,
+} from "./service.js";
 import { toWorkspaceDto } from "./dto.js";
 
 export const workspacesRouter = Router();
@@ -30,6 +36,23 @@ workspacesRouter.post("/", async (req, res, next) => {
 
 workspacesRouter.get("/me", requireWorkspace, (req, res) => {
   res.json(toWorkspaceDto(req.workspace!));
+});
+
+workspacesRouter.get("/me/answers", requireWorkspace, async (req, res, next) => {
+  try {
+    res.json(await getSavedAnswers(req.workspace!.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.put("/me/answers", requireWorkspace, async (req, res, next) => {
+  try {
+    const body = SavedAnswersSchema.parse(req.body ?? {});
+    res.json(await setSavedAnswers(req.workspace!.id, body));
+  } catch (error) {
+    next(error);
+  }
 });
 
 workspacesRouter.put("/me/folder", requireWorkspace, async (req, res, next) => {

@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   workspaceName: "ap.workspaceName",
   apiOrigin: "ap.apiOrigin",
   lastJobId: "ap.lastJobId",
+  launcherPosition: "ap.launcherPosition",
 } as const;
 
 export const MESSAGES = {
@@ -55,7 +56,15 @@ export const MESSAGES = {
   jobExtract: "jobs/extract",
   jobCapture: "jobs/capture",
   formDetect: "form/detect",
+  formReview: "form/review",
   formFill: "form/fill",
+  getReviewResult: "form/get-review-result",
+  jobGet: "jobs/get",
+  jobMatchGet: "jobs/match-get",
+  jobMatch: "jobs/match",
+  jobSelect: "jobs/select",
+  autofillPlan: "autofill/plan",
+  documentFile: "documents/file",
 } as const;
 
 /**
@@ -70,6 +79,7 @@ export const CANDIDATE_FIELDS = [
   "email",
   "phone",
   "location",
+  "country",
   "linkedin",
   "github",
   "portfolio",

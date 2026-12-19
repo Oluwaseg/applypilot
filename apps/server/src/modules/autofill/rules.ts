@@ -50,7 +50,28 @@ const RULES: Rule[] = [
   {
     field: "location",
     aliases: ["location", "city", "current location", "where are you located", "address", "locality", "address-level2"],
-    negatives: ["company location", "job location", "office location", "relocation", "country"],
+    negatives: [
+      "company location",
+      "job location",
+      "office location",
+      "relocation",
+      "country",
+      "authorized",
+      "authorization",
+      "eligible to work",
+      "sponsorship",
+      "visa",
+    ],
+  },
+  {
+    field: "country",
+    aliases: [
+      "country",
+      "country of residence",
+      "country region",
+      "nation",
+    ],
+    negatives: ["country code", "phone country", "company country", "citizenship"],
   },
   { field: "linkedin", aliases: ["linkedin", "linkedin profile", "linkedin url", "linkedin.com"] },
   { field: "github", aliases: ["github", "github profile", "github url", "github.com"] },
@@ -65,8 +86,11 @@ const RULES: Rule[] = [
       "authorization",
       "work authorization",
       "authorized to work",
+      "authorized eligible to work",
+      "eligible to work",
       "legally authorized",
       "visa status",
+      "visa sponsorship",
       "sponsorship",
       "require sponsorship",
       "work permit",
@@ -114,6 +138,61 @@ function linkValue(profile: ResumeProfile, kind: "linkedin" | "github"): string 
   );
 }
 
+const US_STATE_NAMES = [
+  "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut",
+  "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa",
+  "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan",
+  "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire",
+  "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio",
+  "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota",
+  "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia",
+  "wisconsin", "wyoming", "district of columbia",
+];
+const US_STATE_ABBREVIATIONS = new Set([
+  "al", "ak", "az", "ar", "ca", "co", "ct", "de", "fl", "ga", "hi", "id", "il", "in",
+  "ia", "ks", "ky", "la", "me", "md", "ma", "mi", "mn", "ms", "mo", "mt", "ne", "nv",
+  "nh", "nj", "nm", "ny", "nc", "nd", "oh", "ok", "or", "pa", "ri", "sc", "sd", "tn",
+  "tx", "ut", "vt", "va", "wa", "wv", "wi", "wy", "dc",
+]);
+
+function inferCountry(location: string): string {
+  const normalised = normalizeText(location);
+  if (!normalised) return "";
+  if (containsPhrase(normalised, "united states") || containsPhrase(normalised, "usa")) {
+    return "United States";
+  }
+  const tokens = tokenize(normalised);
+  if (tokens.some((token) => US_STATE_ABBREVIATIONS.has(token))) return "United States";
+  if (US_STATE_NAMES.some((name) => containsPhrase(normalised, name))) return "United States";
+
+  const countries: Array<[string, string]> = [
+    ["canada", "Canada"],
+    ["mexico", "Mexico"],
+    ["united kingdom", "United Kingdom"],
+    ["uk", "United Kingdom"],
+    ["india", "India"],
+    ["australia", "Australia"],
+    ["germany", "Germany"],
+    ["france", "France"],
+    ["philippines", "Philippines"],
+    ["nigeria", "Nigeria"],
+    ["pakistan", "Pakistan"],
+    ["brazil", "Brazil"],
+    ["ireland", "Ireland"],
+    ["spain", "Spain"],
+    ["netherlands", "Netherlands"],
+    ["poland", "Poland"],
+    ["singapore", "Singapore"],
+    ["japan", "Japan"],
+    ["china", "China"],
+    ["south africa", "South Africa"],
+  ];
+  for (const [needle, label] of countries) {
+    if (containsPhrase(normalised, needle)) return label;
+  }
+  return "";
+}
+
 export function resolveCandidateValues(profile: ResumeProfile): CandidateValues {
   const currentRole =
     profile.experience.find((role) => role.isCurrent) ?? profile.experience[0] ?? null;
@@ -126,6 +205,7 @@ export function resolveCandidateValues(profile: ResumeProfile): CandidateValues 
     email: profile.identity.email,
     phone: profile.identity.phone ?? "",
     location: profile.identity.location ?? "",
+    country: inferCountry(profile.identity.location ?? ""),
     linkedin: linkValue(profile, "linkedin"),
     github: linkValue(profile, "github"),
     portfolio:
@@ -232,21 +312,99 @@ export function matchFieldRule(field: {
   return { ...top, ambiguous };
 }
 
+const OPTION_STATE_ALIASES: Record<string, string> = {
+  al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "california",
+  co: "colorado", ct: "connecticut", de: "delaware", fl: "florida", ga: "georgia",
+  hi: "hawaii", id: "idaho", il: "illinois", in: "indiana", ia: "iowa", ks: "kansas",
+  ky: "kentucky", la: "louisiana", me: "maine", md: "maryland", ma: "massachusetts",
+  mi: "michigan", mn: "minnesota", ms: "mississippi", mo: "missouri", mt: "montana",
+  ne: "nebraska", nv: "nevada", nh: "new hampshire", nj: "new jersey", nm: "new mexico",
+  ny: "new york", nc: "north carolina", nd: "north dakota", oh: "ohio", ok: "oklahoma",
+  or: "oregon", pa: "pennsylvania", ri: "rhode island", sc: "south carolina",
+  sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont",
+  va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming",
+  dc: "district of columbia", us: "united states", usa: "united states", uk: "united kingdom",
+};
+
+function canonicalOptionPhrase(value: string): string {
+  const normalised = normalizeText(value);
+  if (!normalised) return "";
+  return normalised
+    .split(" ")
+    .map((token) => OPTION_STATE_ALIASES[token] ?? token)
+    .join(" ");
+}
+
+function tokenSubset(small: string[], large: string[]): boolean {
+  if (small.length === 0 || small.length > large.length) return false;
+  const counts = new Map<string, number>();
+  for (const token of large) counts.set(token, (counts.get(token) ?? 0) + 1);
+  for (const token of small) {
+    const left = counts.get(token) ?? 0;
+    if (left <= 0) return false;
+    counts.set(token, left - 1);
+  }
+  return true;
+}
+
+function scoreOption(
+  option: { value: string; label: string },
+  wantedRaw: string,
+): number {
+  const wanted = normalizeText(wantedRaw);
+  if (!wanted) return 0;
+  const wantedCanonical = canonicalOptionPhrase(wantedRaw);
+  const labelCanonical = canonicalOptionPhrase(option.label);
+  const valueCanonical = canonicalOptionPhrase(option.value);
+  if (labelCanonical === wantedCanonical || valueCanonical === wantedCanonical) return 100;
+
+  if (/^(true|yes|1|on|checked)$/.test(wanted) && /^(yes|true)$/.test(normalizeText(option.label))) {
+    return 98;
+  }
+  if (/^(false|no|0|off)$/.test(wanted) && /^(no|false)$/.test(normalizeText(option.label))) {
+    return 98;
+  }
+
+  const wantedTokens = wantedCanonical.split(" ").filter(Boolean);
+  for (const [candidate, value] of [
+    [labelCanonical, 85],
+    [valueCanonical, 82],
+  ] as const) {
+    if (!candidate) continue;
+    const tokens = candidate.split(" ").filter(Boolean);
+    if (tokenSubset(wantedTokens, tokens)) {
+      return value + Math.round((wantedTokens.length / Math.max(tokens.length, 1)) * 10);
+    }
+    if (tokenSubset(tokens, wantedTokens)) {
+      return value - 2 + Math.round((tokens.length / Math.max(wantedTokens.length, 1)) * 10);
+    }
+  }
+
+  const optionTokens = new Set(labelCanonical.split(" ").filter(Boolean));
+  const hits = wantedTokens.filter((token) => optionTokens.has(token)).length;
+  if (hits > 0) return 20 + Math.round((hits / Math.max(wantedTokens.length, 1)) * 30);
+  return 0;
+}
+
 /** Resolves a free-text answer against a select/radio option list. */
 export function resolveOption(
   options: Array<{ value: string; label: string }>,
   answer: string,
 ): string | null {
-  const wanted = normalizeText(answer);
-  if (!wanted) return null;
-  const exact = options.filter(
-    (option) =>
-      normalizeText(option.value) === wanted || normalizeText(option.label) === wanted,
-  );
-  if (exact.length === 1) return exact[0]!.value;
-  const contains = options.filter((option) => {
-    const label = normalizeText(option.label);
-    return label.length > 1 && (label.includes(wanted) || wanted.includes(label));
-  });
-  return contains.length === 1 ? contains[0]!.value : null;
+  const trimmed = answer.trim();
+  if (!trimmed) return null;
+  // Custom comboboxes may load their options lazily; keep the value so the
+  // content script can type it and select the matching option live.
+  if (options.length === 0) return trimmed;
+
+  const ranked = options
+    .map((option) => ({ option, score: scoreOption(option, trimmed) }))
+    .filter((entry) => entry.score >= 60)
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        left.option.label.length - right.option.label.length ||
+        left.option.value.localeCompare(right.option.value),
+    );
+  return ranked[0]?.option.value ?? null;
 }

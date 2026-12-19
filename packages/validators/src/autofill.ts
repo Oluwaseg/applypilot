@@ -21,7 +21,7 @@ export const FormFieldSchema = z.object({
   ariaLabel: z.string().trim().max(500).default(""),
   autocomplete: z.string().trim().max(100).default(""),
   required: z.boolean().default(false),
-  options: z.array(FieldOptionSchema).max(200).default([]),
+  options: z.array(FieldOptionSchema).max(500).default([]),
   accept: z.string().trim().max(200).default(""),
 });
 

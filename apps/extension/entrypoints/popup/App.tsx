@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { MESSAGES } from "@applypilot/constants";
+import { APP_NAME, MESSAGES } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
 import { testPageAccess, type PageAccessResult } from "../../lib/api";
 import JobCapture from "./JobCapture";
-import AutofillPanel from "./AutofillPanel";
 
 type Phase = "loading" | "ready";
 
@@ -11,16 +10,63 @@ function send<T>(message: unknown): Promise<T> {
   return chrome.runtime.sendMessage(message) as Promise<T>;
 }
 
-function StatusDot({ status }: { status: StatusResponse["status"] | "loading" }) {
-  const tone =
-    status === "connected"
-      ? "ok"
-      : status === "offline"
-        ? "bad"
-        : status === "unauthorized"
-          ? "warn"
-          : "idle";
-  return <span className={`dot ${tone}`} aria-hidden />;
+const STATUS_LABEL: Record<StatusResponse["status"] | "loading", string> = {
+  connected: "Connected",
+  offline: "Offline",
+  unauthorized: "Token not recognised",
+  unconfigured: "Not set up",
+  loading: "Checking…",
+};
+
+function statusTone(status: StatusResponse["status"] | "loading"): string {
+  if (status === "connected") return "ok";
+  if (status === "offline") return "bad";
+  if (status === "unauthorized") return "warn";
+  return "idle";
+}
+
+function Icon({ name }: { name: "shield" | "external" | "refresh" | "screen" }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  if (name === "shield") {
+    return (
+      <svg {...common}>
+        <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z" />
+        <path d="m9 12 2 2 4-4" />
+      </svg>
+    );
+  }
+  if (name === "external") {
+    return (
+      <svg {...common}>
+        <path d="M14 4h6v6M20 4 10 14M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+      </svg>
+    );
+  }
+  if (name === "screen") {
+    return (
+      <svg {...common}>
+        <rect x="3" y="4" width="18" height="12" rx="2" />
+        <path d="M8 20h8M12 16v4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
+function openSettings(hash = ""): void {
+  void chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${hash}`) });
 }
 
 export default function App() {
@@ -30,6 +76,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<PageAccessResult | null>(null);
+  const [testing, setTesting] = useState(false);
 
   async function refresh() {
     setError(null);
@@ -50,6 +97,7 @@ export default function App() {
 
   useEffect(() => {
     void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleRegister(event: React.FormEvent) {
@@ -68,41 +116,52 @@ export default function App() {
   }
 
   async function handleTestPage() {
-    setBusy(true);
+    setTesting(true);
     setPage(null);
     try {
       setPage(await testPageAccess());
     } finally {
-      setBusy(false);
+      setTesting(false);
     }
   }
 
-  if (phase === "loading") {
-    return (
-      <main className="popup">
-        <Header status="loading" />
-        <p className="muted">Checking local service…</p>
-      </main>
-    );
-  }
+  const statusKey = phase === "loading" ? "loading" : (status?.status ?? "offline");
 
   return (
     <main className="popup">
-      <Header status={status?.status ?? "offline"} />
+      <header className="head">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <Icon name="shield" />
+          </span>
+          <div>
+            <div className="brand-name">{APP_NAME}</div>
+            <div className="brand-sub">
+              <span className={`dot ${statusTone(statusKey)}`} aria-hidden />
+              {STATUS_LABEL[statusKey]}
+            </div>
+          </div>
+        </div>
+        {status?.workspace && <span className="ws-pill">{status.workspace.name}</span>}
+      </header>
 
-      {status?.status === "unconfigured" && (
+      {phase === "loading" && (
+        <section className="card">
+          <p className="muted">Checking the local service…</p>
+        </section>
+      )}
+
+      {phase === "ready" && status?.status === "unconfigured" && (
         <section className="card">
           <h2>Set up this profile</h2>
-          <p className="muted">
-            This Chrome profile has no workspace yet. One profile is one client.
-          </p>
-          <form onSubmit={handleRegister}>
+          <p className="muted">This browser profile has no workspace yet. One profile = one client.</p>
+          <form className="setup-form" onSubmit={handleRegister}>
             <label htmlFor="client-name">Client name</label>
             <input
               id="client-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Kokou"
+              placeholder="e.g. Talib Sanni"
               autoFocus
             />
             <button type="submit" disabled={busy || name.trim().length === 0}>
@@ -110,103 +169,92 @@ export default function App() {
             </button>
           </form>
           {error && <p className="error">{error}</p>}
-          <p className="hint">Start the local service first: pnpm dev:server</p>
+          <p className="hint">Start the local service first: <code>pnpm dev:server</code></p>
         </section>
       )}
 
-      {status?.status === "connected" && status.workspace && (
+      {phase === "ready" && status?.status === "connected" && status.workspace && (
         <>
-          <section className="card">
-            <h2>{status.workspace.name}</h2>
-            <dl className="facts">
-              <div>
-                <dt>Workspace</dt>
-                <dd title={status.workspace.id}>{status.workspace.id.slice(0, 10)}…</dd>
-              </div>
-              <div>
-                <dt>Daily limit</dt>
-                <dd>{status.workspace.settings?.dailyLimit ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>Resume folder</dt>
-                <dd>{status.workspace.rootPath ? "configured" : "not set"}</dd>
-              </div>
-            </dl>
+          <section className="card meta-card">
+            <h2>Workspace</h2>
+            <div className="meta-row">
+              <span>{status.workspace.name}</span>
+              <span className="dot-sep" aria-hidden />
+              <span>Daily limit {status.workspace.settings?.dailyLimit ?? "—"}</span>
+              <span className="dot-sep" aria-hidden />
+              <span>{status.workspace.rootPath ? "Resume folder set" : "No resume folder"}</span>
+            </div>
           </section>
 
-          <section className="card">
-            <h2>Page access</h2>
-            <p className="muted">Checks that this extension can read the current tab.</p>
-            <button onClick={handleTestPage} disabled={busy}>
-              {busy ? "Reading…" : "Test current page"}
-            </button>
+          <JobCapture />
+
+          <section className="card quick-card">
+            <div className="quick-head">
+              <div>
+                <h2>Answers for forms</h2>
+                <p className="muted small">Salary expectation and voluntary EEO answers.</p>
+              </div>
+              <button type="button" className="ghost small-btn" onClick={() => openSettings("#answers")}>
+                Edit
+              </button>
+            </div>
+            <div className="quick-head">
+              <div>
+                <h2>Page access</h2>
+                <p className="muted small">Check that ApplyPilot can read this tab.</p>
+              </div>
+              <button type="button" className="ghost small-btn" onClick={() => void handleTestPage()} disabled={testing}>
+                {testing ? "Reading…" : "Test page"}
+              </button>
+            </div>
             {page?.ok && (
               <div className="result">
                 <strong>{page.title}</strong>
-                <span className="muted">{page.url}</span>
+                <span className="muted small">{page.url}</span>
               </div>
             )}
             {page && !page.ok && <p className="error">{page.error}</p>}
           </section>
 
-          <JobCapture />
-          <AutofillPanel />
+          <p className="hint panel-hint">
+            <Icon name="screen" />
+            The ApplyPilot button appears on job pages only, when the page has an application
+            form.
+          </p>
         </>
       )}
 
-      {status?.status === "offline" && (
+      {phase === "ready" && status?.status === "offline" && (
         <section className="card">
           <h2>Local service offline</h2>
           <p className="muted">
-            ApplyPilot cannot reach <code>{status.apiOrigin || "the local service"}</code>.
+            Cannot reach <code>{status.apiOrigin || "the local service"}</code>.
           </p>
-          <p className="hint">Start it with: pnpm dev:server</p>
-          <button onClick={() => void refresh()}>Retry</button>
+          <p className="hint">Start it with: <code>pnpm dev:server</code></p>
+          <button type="button" onClick={() => void refresh()}>Retry</button>
           {status.error && <p className="error">{status.error}</p>}
         </section>
       )}
 
-      {status?.status === "unauthorized" && (
+      {phase === "ready" && status?.status === "unauthorized" && (
         <section className="card">
           <h2>Token not recognised</h2>
-          <p className="muted">
-            This profile&apos;s token is not registered on the local service.
-          </p>
-          <button onClick={() => void refresh()}>Retry</button>
+          <p className="muted">This profile&apos;s token is not registered on the local service.</p>
+          <button type="button" onClick={() => void refresh()}>Retry</button>
           {status.error && <p className="error">{status.error}</p>}
         </section>
       )}
 
-      <footer>
-        <a href="#" onClick={(e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); }}>
+      <footer className="foot">
+        <button type="button" className="ghost link-btn" onClick={() => openSettings()}>
+          <Icon name="external" />
           Settings
-        </a>
-        <button className="link" onClick={() => void refresh()}>
+        </button>
+        <button type="button" className="ghost link-btn" onClick={() => void refresh()}>
+          <Icon name="refresh" />
           Refresh
         </button>
       </footer>
     </main>
-  );
-}
-
-function Header({ status }: { status: StatusResponse["status"] | "loading" }) {
-  return (
-    <header className="head">
-      <div className="brand">
-        <StatusDot status={status} />
-        <span>ApplyPilot</span>
-      </div>
-      <span className="muted small">
-        {status === "connected"
-          ? "connected"
-          : status === "offline"
-            ? "offline"
-            : status === "unauthorized"
-              ? "unauthorized"
-              : status === "loading"
-                ? "checking"
-                : "not set up"}
-      </span>
-    </header>
   );
 }

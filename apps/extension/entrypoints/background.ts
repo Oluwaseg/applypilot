@@ -8,8 +8,15 @@ import type {
 } from "@applypilot/shared-types";
 import {
   captureJob,
+  fetchDocumentFile,
+  getJob,
+  getJobMatch,
   getStatus,
   listDocuments,
+  matchJob,
+  planAutofill,
+  selectResume,
+  type AutofillPlanRequest,
   mergeDocuments,
   registerWorkspace,
   scanDocuments,
@@ -19,7 +26,6 @@ import {
   type RequestResult,
 } from "../lib/api";
 import { extractJobSnapshot } from "../lib/extract";
-import { detectFormFields, fillForm } from "../lib/form";
 
 async function extractFromActiveTab(): Promise<JobExtractResponseDto> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -54,6 +60,14 @@ async function extractFromActiveTab(): Promise<JobExtractResponseDto> {
   }
 }
 
+function tabErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (/receiving end does not exist|could not establish connection/i.test(message)) {
+    return "The ApplyPilot assistant is not connected to this page yet. Refresh the page and try again.";
+  }
+  return message || fallback;
+}
+
 async function detectFromActiveTab(): Promise<DetectFormResponseDto> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url ?? "";
@@ -63,28 +77,15 @@ async function detectFromActiveTab(): Promise<DetectFormResponseDto> {
   }
 
   try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: detectFormFields,
-    });
-    const outcome = results[0]?.result;
-    if (!outcome) {
+    const response = (await chrome.tabs.sendMessage(tab.id, {
+      type: MESSAGES.formDetect,
+    })) as DetectFormResponseDto | undefined;
+    if (!response) {
       return { ok: false, url, error: "This page returned no form fields" };
     }
-    return {
-      ok: true,
-      url,
-      title: tab.title,
-      fields: outcome.fields,
-      iframeCount: outcome.iframeCount,
-      unsupportedShadowRoots: outcome.unsupportedShadowRoots,
-    };
+    return response;
   } catch (error) {
-    return {
-      ok: false,
-      url,
-      error: error instanceof Error ? error.message : "Could not read this page",
-    };
+    return { ok: false, url, error: tabErrorMessage(error, "Could not read this page") };
   }
 }
 
@@ -105,13 +106,11 @@ async function fillActiveTab(payload: FillFormPayloadDto): Promise<FillFormRespo
   }
 
   try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: fillForm,
-      args: [payload],
-    });
-    const outcome = results[0]?.result;
-    if (!outcome) {
+    const response = (await chrome.tabs.sendMessage(tab.id, {
+      type: MESSAGES.formFill,
+      payload,
+    })) as FillFormResponseDto | undefined;
+    if (!response) {
       return {
         ok: false,
         filled: 0,
@@ -121,7 +120,7 @@ async function fillActiveTab(payload: FillFormPayloadDto): Promise<FillFormRespo
         error: "The page returned no fill result",
       };
     }
-    return { ok: true, ...outcome };
+    return response;
   } catch (error) {
     return {
       ok: false,
@@ -129,8 +128,66 @@ async function fillActiveTab(payload: FillFormPayloadDto): Promise<FillFormRespo
       failed: 0,
       fileOk: null,
       results: [],
-      error: error instanceof Error ? error.message : "Could not fill this page",
+      error: tabErrorMessage(error, "Could not fill this page"),
     };
+  }
+}
+
+async function reviewFromActiveTab(payload: FillFormPayloadDto): Promise<FillFormResponseDto> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) {
+    return { ok: false, filled: 0, failed: 0, fileOk: null, results: [], error: "No active tab" };
+  }
+  if (!/^https?:/i.test(tab.url ?? "")) {
+    return {
+      ok: false,
+      filled: 0,
+      failed: 0,
+      fileOk: null,
+      results: [],
+      error: "This page cannot be filled",
+    };
+  }
+  try {
+    const response = (await chrome.tabs.sendMessage(tab.id, {
+      type: MESSAGES.formReview,
+      payload,
+    })) as FillFormResponseDto | undefined;
+    if (!response) {
+      return {
+        ok: false,
+        filled: 0,
+        failed: 0,
+        fileOk: null,
+        results: [],
+        error: "Review panel did not open",
+      };
+    }
+    return response;
+  } catch (error) {
+    return {
+      ok: false,
+      filled: 0,
+      failed: 0,
+      fileOk: null,
+      results: [],
+      error: tabErrorMessage(error, "Could not open review panel"),
+    };
+  }
+}
+
+async function getReviewResultFromActiveTab(): Promise<{ ok: boolean; outcome?: FillFormResponseDto; error?: string }> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) {
+    return { ok: false, error: "No active tab" };
+  }
+  try {
+    const response = (await chrome.tabs.sendMessage(tab.id, {
+      type: MESSAGES.getReviewResult,
+    })) as { ok: boolean; outcome?: FillFormResponseDto; error?: string } | undefined;
+    return response ?? { ok: false, error: "no result yet" };
+  } catch (error) {
+    return { ok: false, error: tabErrorMessage(error, "Could not read review result") };
   }
 }
 
@@ -280,6 +337,11 @@ export default defineBackground(() => {
       return rawReply(detectFromActiveTab(), sendResponse);
     }
 
+    if (type === MESSAGES.formReview) {
+      const formPayload = (payload.payload ?? { mappings: [] }) as FillFormPayloadDto;
+      return rawReply(reviewFromActiveTab(formPayload), sendResponse);
+    }
+
     if (type === MESSAGES.formFill) {
       const payloadFields = payload.payload;
       if (typeof payloadFields !== "object" || payloadFields === null) {
@@ -294,6 +356,65 @@ export default defineBackground(() => {
         return false;
       }
       return rawReply(fillActiveTab(payloadFields as FillFormPayloadDto), sendResponse);
+    }
+
+    if (type === MESSAGES.getReviewResult) {
+      return rawReply(getReviewResultFromActiveTab(), sendResponse);
+    }
+
+    if (type === MESSAGES.jobGet) {
+      const jobId = payload.jobId;
+      if (typeof jobId !== "string" || jobId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Job id is required" });
+        return false;
+      }
+      return reply(getJob(jobId), sendResponse);
+    }
+
+    if (type === MESSAGES.jobMatchGet) {
+      const jobId = payload.jobId;
+      if (typeof jobId !== "string" || jobId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Job id is required" });
+        return false;
+      }
+      return reply(getJobMatch(jobId), sendResponse);
+    }
+
+    if (type === MESSAGES.jobMatch) {
+      const jobId = payload.jobId;
+      if (typeof jobId !== "string" || jobId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Job id is required" });
+        return false;
+      }
+      return reply(matchJob(jobId), sendResponse);
+    }
+
+    if (type === MESSAGES.jobSelect) {
+      const jobId = payload.jobId;
+      const documentId = payload.documentId;
+      if (typeof jobId !== "string" || typeof documentId !== "string") {
+        sendResponse({ ok: false, status: 400, error: "Job and document ids are required" });
+        return false;
+      }
+      return reply(selectResume(jobId, documentId), sendResponse);
+    }
+
+    if (type === MESSAGES.autofillPlan) {
+      const input = payload.input;
+      if (typeof input !== "object" || input === null) {
+        sendResponse({ ok: false, status: 400, error: "Plan input is required" });
+        return false;
+      }
+      return reply(planAutofill(input as AutofillPlanRequest), sendResponse);
+    }
+
+    if (type === MESSAGES.documentFile) {
+      const downloadPath = payload.downloadPath;
+      if (typeof downloadPath !== "string" || downloadPath.length === 0) {
+        sendResponse({ ok: false, error: "Download path is required" });
+        return false;
+      }
+      return rawReply(fetchDocumentFile(downloadPath), sendResponse);
     }
 
     return false;

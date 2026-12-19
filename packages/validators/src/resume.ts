@@ -99,3 +99,17 @@ export const MergeDocumentsSchema = z.object({
 export const SplitDocumentSchema = z.object({
   format: z.enum(["PDF", "DOCX"]),
 });
+
+/**
+ * Answers the candidate typed in Settings (salary expectation, EEO
+ * self-identification). Empty string means "not answered".
+ */
+export const SavedAnswersSchema = z.object({
+  salaryExpectation: z.string().trim().max(120).default(""),
+  gender: z.string().trim().max(120).default(""),
+  hispanicLatino: z.string().trim().max(120).default(""),
+  raceEthnicity: z.string().trim().max(120).default(""),
+  veteranStatus: z.string().trim().max(120).default(""),
+});
+
+export type SavedAnswers = z.infer<typeof SavedAnswersSchema>;

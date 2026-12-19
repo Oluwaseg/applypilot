@@ -26,6 +26,9 @@ export interface DraftContext {
   summary?: string | null;
   currentTitle?: string | null;
   currentCompany?: string | null;
+  location?: string | null;
+  workAuthorization?: string | null;
+  yearsExperience?: string | null;
   skills: string[];
 }
 
@@ -34,9 +37,16 @@ Return ONLY JSON: {"fields":[{"fieldId":"...","fieldKey":"...","value":null}]}
 
 - fieldKey must be one of the allowed candidate keys, or null.
 - Use fieldKey for identity/contact fields where the value is already known.
-- Use value only for open questions (e.g. "Why do you want this role?") and only
-  facts present in the candidate context.
-- Never invent dates, degrees, certifications, work authorization or salary.
+- Use value for open questions (e.g. "Why do you want this role?") and for
+  yes/no or choice questions (dropdowns). Base the answer on the candidate
+  context.
+- For dropdowns, return one exact option label from the field's options.
+- You may answer work authorization, visa sponsorship, relocation, in-office
+  availability, certifications and years-of-experience questions with the
+  answer that best fits the candidate's profile. The candidate reviews every
+  AI draft before it is applied.
+- Never invent dates, degrees, salary expectations, demographic answers
+  (gender, race, veteran status, disability) or criminal history.
 - If a field is unclear or not answerable, return fieldKey null and value null.
 - Do not repeat contact details; they are deliberately not given to you.`;
 
@@ -64,6 +74,13 @@ function buildUserPrompt(fields: FormFieldInput[], context: DraftContext): strin
     context.headline ? `Candidate headline: ${context.headline}` : "",
     context.currentTitle ? `Current title: ${context.currentTitle}` : "",
     context.currentCompany ? `Current company: ${context.currentCompany}` : "",
+    context.location ? `Candidate location: ${context.location}` : "",
+    context.workAuthorization
+      ? `Work authorization (from profile): ${context.workAuthorization}`
+      : "",
+    context.yearsExperience
+      ? `Years of experience (from profile): ${context.yearsExperience}`
+      : "",
     context.skills.length > 0 ? `Skills: ${context.skills.slice(0, 40).join(", ")}` : "",
     context.summary ? `Candidate summary: ${words(context.summary).slice(0, 800)}` : "",
     "",
@@ -101,10 +118,21 @@ async function callOnce(
     if (!response.ok) throw new Error(`AI router returned ${response.status}`);
 
     const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
+      choices?: Array<{
+        message?: { content?: string | null; reasoning_content?: string | null };
+      }>;
     };
-    const content = payload.choices?.[0]?.message?.content;
-    if (!content) throw new Error("AI router returned an empty response");
+    const message = payload.choices?.[0]?.message;
+    const content = message?.content?.trim();
+    if (!content) {
+      // Some routed models spend the whole budget on reasoning tokens and
+      // return an empty answer. Treat it as a retryable failure.
+      throw new Error(
+        message?.reasoning_content
+          ? "AI router returned no answer (reasoning-only response)"
+          : "AI router returned an empty response",
+      );
+    }
 
     const parsed = ResponseSchema.safeParse(JSON.parse(content));
     if (!parsed.success) throw new Error("AI response did not match the field schema");
@@ -125,7 +153,7 @@ async function callOnce(
 }
 
 /**
- * One bounded retry, then the caller degrades to "ambiguous fields stay empty".
+ * Bounded retry, then the caller degrades to "ambiguous fields stay empty".
  * Only descriptors and non-contact profile hints are sent.
  */
 export async function interpretAmbiguousFields(
@@ -134,12 +162,19 @@ export async function interpretAmbiguousFields(
 ): Promise<AiFieldGuess[]> {
   if (fields.length === 0) return [];
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  // Each attempt can consume the full AI timeout; keep the worst-case budget
+  // below the extension's 45s plan request timeout.
+  const attempts = Math.max(1, Math.min(2, Math.floor(25000 / env.aiTimeoutMs)));
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       return await callOnce(fields, context);
     } catch (error) {
       lastError = error;
-      if (error instanceof Error && error.name === "AbortError") break;
+      const timedOut = error instanceof Error && error.name === "AbortError";
+      const emptyAnswer = error instanceof Error && /no answer|empty response/i.test(error.message);
+      // A timeout or a reasoning-only answer may succeed on another provider;
+      // only give up after the bounded attempts.
+      if (!timedOut && !emptyAnswer) break;
     }
   }
   throw lastError instanceof Error ? lastError : new Error("AI request failed");

@@ -32,6 +32,7 @@ model WorkspaceSettings {
   dailyLimit      Int      @default(5)
   requireApproval Boolean  @default(true)
   aiEnabled       Boolean  @default(true)
+  answersJson     String?
   matchThreshold  Int      @default(80)
   timezone        String   @default("UTC")
   createdAt       DateTime @default(now())

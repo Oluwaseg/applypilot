@@ -7,7 +7,7 @@ Rules:
 - One phase at a time.
 - Anything new goes to **Parking lot** at the bottom, not into the current phase.
 
-**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 15/16 (upload-failure path not observed) · M5 0% · M6 0%
+**Progress:** M0 27/30 verified · 3 awaiting browser smoke test · M1 29/29 verified · M2 17/17 verified · M3 16/16 verified · M4 16/16 verified · M5 0% · M6 0%
 **MVP (M0–M5):** 104 / 125
 
 ---

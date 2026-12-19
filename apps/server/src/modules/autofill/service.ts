@@ -6,7 +6,12 @@ import type {
   AutofillPlanDto,
   AutofillUnresolvedDto,
 } from "@applypilot/shared-types";
-import type { AutofillPlanRequestInput, FormFieldInput } from "@applypilot/validators";
+import {
+  SavedAnswersSchema,
+  type AutofillPlanRequestInput,
+  type FormFieldInput,
+  type SavedAnswers,
+} from "@applypilot/validators";
 import { prisma } from "../../db/prisma.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { getDocumentDto } from "../documents/service.js";
@@ -44,7 +49,141 @@ function labelFor(field: FormFieldInput): string {
 function isQuestion(field: FormFieldInput): boolean {
   if (field.tag === "textarea" || field.tag === "contenteditable") return true;
   return /(why|describe|tell us|tell me|cover letter|additional|comment|question|explain|what interests)/i.test(
-    fieldText(field),
+    questionText(field),
+  );
+}
+
+/**
+ * Legal attestations, work authorization, compensation expectations, EEO
+ * demographics, clearances, certifications and relocation availability are
+ * facts the profile does not contain. Never let an AI guess turn into a
+ * false legal/demographic declaration; the user fills these in themselves.
+ */
+function isManualFactField(field: FormFieldInput): boolean {
+  const text = fieldText(field);
+  return (
+    /(salary|compensation|pay expectation|desired (pay|salary)|hourly rate|expected pay)/i.test(text) ||
+    /(gender|race|ethnic|hispanic|latino|veteran|disability|pronoun|sexual orientation)/i.test(text) ||
+    /(criminal|felony|convicted|background check|security clearance)/i.test(text) ||
+    /(falsification|affirm all|accurate and complete)/i.test(text) ||
+    /(^|\b)i (am|understand|confirm|certify|affirm|acknowledge|agree)\b/i.test(text)
+  );
+}
+
+/**
+ * Yes/no experience questions such as "Do you have 10+ years of experience?"
+ * are answered from the profile's computed years of experience.
+ */
+function inferYearsAnswer(field: FormFieldInput, values: Record<string, string>): string | null {
+  const text = questionText(field);
+  if (!/\byears?\b/i.test(text)) return null;
+  if (!/(experience|exp\b)/i.test(text) && !/how many years/i.test(text)) return null;
+  const years = Number(values.yearsExperience);
+  if (!Number.isFinite(years) || years <= 0) return null;
+  const threshold = /(\d+)\s*\+?\s*(?:or more\s*)?years?/i.exec(text);
+  if (threshold) {
+    const needed = Number(threshold[1]);
+    if (Number.isFinite(needed)) return years >= needed ? "Yes" : "No";
+  }
+  if (/how many years/i.test(text)) return String(Math.round(years));
+  return null;
+}
+
+/**
+ * Common yes/no dropdown questions (eligibility, sponsorship, office presence,
+ * previous employment) get a sensible default answer. The candidate reviews
+ * these before anything is applied to the form.
+ */
+function inferChoiceDefault(field: FormFieldInput, values: Record<string, string>): string | null {
+  if (!isChoiceField(field)) return null;
+  const text = questionText(field);
+  // First-person declarations are left for the candidate, except work
+  // authorization and confirmation statements, which get a review-flagged default.
+  if (/(^|\b)i (am|understand|confirm|certify|affirm|acknowledge|agree)\b/i.test(text)) {
+    if (/(authoriz|eligible to work|work permit|right to work)/i.test(text)) {
+      return values.workAuthorization || "Yes";
+    }
+    if (/(affirm|accurate|acknowledge|certify|understand|agree|confirm)/i.test(text)) {
+      return "Yes";
+    }
+    return null;
+  }
+  if (
+    /(authoriz|eligible to work|legally (allowed|able) to work|work permit|right to work)/i.test(
+      text,
+    ) &&
+    !/(sponsor|visa)/i.test(text)
+  ) {
+    return values.workAuthorization || "Yes";
+  }
+  if (/(sponsor|visa)/i.test(text) && /(require|need|sponsor)/i.test(text)) return "No";
+  if (/(location of your candidacy|candidacy location|country of (residence|candidacy))/i.test(text)) {
+    return values.country || values.location || null;
+  }
+  if (
+    /(relocat|in-office|on-site|onsite|in person|report (full time|to the office)|commut|hybrid)/i.test(
+      text,
+    )
+  ) {
+    return "Yes";
+  }
+  if (/(previously worked|worked (for|at)|relatives?|currently work for|employee of)/i.test(text)) {
+    return "No";
+  }
+  return null;
+}
+
+/**
+ * Answers the candidate saved in Settings (salary expectation and voluntary
+ * EEO self-identification). These are the candidate's own words, so they are
+ * not guessed and not flagged for review.
+ */
+function inferSavedAnswer(
+  field: FormFieldInput,
+  answers: SavedAnswers,
+): { value: string; matchedField: string } | null {
+  const text = questionText(field);
+  const choice = isChoiceField(field);
+  const pick = (answer: string, matchedField: string) => {
+    if (!answer) return null;
+    const value = choice ? resolveOption(field.options, answer) : answer;
+    return value ? { value, matchedField } : null;
+  };
+  if (/(salary|compensation|pay expectation|desired (pay|salary)|expected pay|hourly rate)/i.test(text)) {
+    return pick(answers.salaryExpectation, "savedSalary");
+  }
+  if (/\bgender\b|\bsex\b/i.test(text) && !/(sexual orientation)/i.test(text)) {
+    return pick(answers.gender, "savedGender");
+  }
+  if (/hispanic|latino/i.test(text)) {
+    return pick(answers.hispanicLatino, "savedHispanic");
+  }
+  if (/\bveteran\b/i.test(text)) {
+    return pick(answers.veteranStatus, "savedVeteran");
+  }
+  if (/\brace\b|ethnicity/i.test(text)) {
+    return pick(answers.raceEthnicity, "savedRace");
+  }
+  return null;
+}
+
+function isChoiceField(field: FormFieldInput): boolean {
+  return (
+    field.tag === "select" ||
+    field.type === "radio" ||
+    field.type === "select-one" ||
+    field.type === "select-multiple"
+  );
+}
+
+function canApplyAiValue(field: FormFieldInput): boolean {
+  return (
+    isQuestion(field) ||
+    isChoiceField(field) ||
+    field.tag === "textarea" ||
+    field.tag === "contenteditable" ||
+    field.type === "textarea" ||
+    /\?/.test(labelFor(field))
   );
 }
 
@@ -101,6 +240,22 @@ export async function planAutofill(
   if (input.jobId && !job) throw notFound("Job not found");
 
   const values = resolveCandidateValues(document.profile);
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  let savedAnswers: SavedAnswers = {
+    salaryExpectation: "",
+    gender: "",
+    hispanicLatino: "",
+    raceEthnicity: "",
+    veteranStatus: "",
+  };
+  if (settings?.answersJson) {
+    try {
+      const parsed = SavedAnswersSchema.safeParse(JSON.parse(settings.answersJson));
+      if (parsed.success) savedAnswers = parsed.data;
+    } catch {
+      // Ignore malformed saved answers; fields stay unresolved.
+    }
+  }
   const warnings: string[] = [];
   const entries = new Map<string, Entry>();
   const unresolved = new Map<string, AutofillUnresolvedDto>();
@@ -177,6 +332,66 @@ export async function planAutofill(
       }
     }
 
+    const inferredYears = inferYearsAnswer(field, values);
+    if (inferredYears) {
+      let value: string | null = inferredYears;
+      if (field.tag === "select" || field.type === "radio") {
+        value = resolveOption(field.options, value);
+      }
+      if (value) {
+        entries.set(field.fieldId, {
+          plan: {
+            fieldId: field.fieldId,
+            label: labelFor(field),
+            type: field.type,
+            required: field.required,
+            value,
+            source: "rules",
+            requiresReview: false,
+            matchedField: "yearsExperience",
+          },
+        });
+        continue;
+      }
+    }
+
+    const inferredChoice = inferChoiceDefault(field, values);
+    if (inferredChoice) {
+      const value = resolveOption(field.options, inferredChoice) ?? (field.options.length === 0 ? inferredChoice : null);
+      if (value) {
+        entries.set(field.fieldId, {
+          plan: {
+            fieldId: field.fieldId,
+            label: labelFor(field),
+            type: field.type,
+            required: field.required,
+            value,
+            source: "rules",
+            requiresReview: true,
+            matchedField: "questionDefault",
+          },
+        });
+        continue;
+      }
+    }
+
+    const savedAnswer = inferSavedAnswer(field, savedAnswers);
+    if (savedAnswer) {
+      entries.set(field.fieldId, {
+        plan: {
+          fieldId: field.fieldId,
+          label: labelFor(field),
+          type: field.type,
+          required: field.required,
+          value: savedAnswer.value,
+          source: "rules",
+          requiresReview: false,
+          matchedField: savedAnswer.matchedField,
+        },
+      });
+      continue;
+    }
+
     const template = await findAnswerTemplate(workspaceId, questionText(field));
     if (template) {
       let value: string | null = template.template.answer;
@@ -209,13 +424,15 @@ export async function planAutofill(
       continue;
     }
 
+    if (isManualFactField(field)) {
+      setUnresolved(field);
+      continue;
+    }
+
     ambiguous.push(field);
   }
 
   if (ambiguous.length > 0) {
-    const settings = await prisma.workspaceSettings.findUnique({
-      where: { workspaceId },
-    });
     if (settings?.aiEnabled ?? true) {
       const context: DraftContext = {
         jobTitle: job?.title ?? null,
@@ -224,6 +441,9 @@ export async function planAutofill(
         summary: document.profile.summary,
         currentTitle: values.currentTitle,
         currentCompany: values.currentCompany,
+        location: values.location,
+        workAuthorization: values.workAuthorization,
+        yearsExperience: values.yearsExperience,
         skills: [
           ...new Set([
             ...document.profile.skills.flatMap((group) => group.items),
@@ -233,10 +453,27 @@ export async function planAutofill(
       };
 
       try {
-        const guesses = await interpretAmbiguousFields(
-          ambiguous.slice(0, 30),
-          context,
+        // Split into small batches and run them concurrently: the router's
+        // latency dominates, and one big prompt is both slow and less reliable.
+        const batches: FormFieldInput[][] = [];
+        for (let index = 0; index < ambiguous.length; index += 8) {
+          batches.push(ambiguous.slice(index, index + 8));
+        }
+
+        const results = await Promise.allSettled(
+          batches.map((batch) => interpretAmbiguousFields(batch, context)),
         );
+
+        const guesses = results.flatMap((result) =>
+          result.status === "fulfilled" ? result.value : [],
+        );
+
+        if (results.some((result) => result.status === "rejected")) {
+          warnings.push(
+            "Some AI field suggestions were unavailable; those questions were left empty",
+          );
+        }
+
         const byId = new Map(ambiguous.map((field) => [field.fieldId, field]));
         for (const guess of guesses) {
           const field = byId.get(guess.fieldId);
@@ -265,7 +502,7 @@ export async function planAutofill(
             }
           }
 
-          if (guess.value && isQuestion(field)) {
+          if (guess.value && canApplyAiValue(field)) {
             let value: string | null = guess.value.slice(0, 1500);
             if (field.tag === "select" || field.type === "radio") {
               value = resolveOption(field.options, value);
@@ -294,7 +531,6 @@ export async function planAutofill(
       warnings.push("AI is disabled for this workspace; ambiguous fields were left empty");
     }
   }
-
   for (const field of ambiguous) {
     if (!entries.has(field.fieldId)) setUnresolved(field);
   }

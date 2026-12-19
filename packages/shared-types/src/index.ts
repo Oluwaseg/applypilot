@@ -255,6 +255,14 @@ export interface AutofillFileDto {
   downloadPath: string;
 }
 
+export interface SavedAnswersDto {
+  salaryExpectation: string;
+  gender: string;
+  hispanicLatino: string;
+  raceEthnicity: string;
+  veteranStatus: string;
+}
+
 export interface AutofillPlanDto {
   documentId: string;
   fields: AutofillFieldPlanDto[];
@@ -307,6 +315,8 @@ export interface FillFormPayloadDto {
     value: string;
     type: string;
     tag: string;
+    label?: string;
+    source?: string;
   }>;
   file?: (FillFilePayloadDto & { fieldId: string }) | null;
 }
@@ -318,6 +328,7 @@ export interface FillFormResponseDto {
   fileOk: boolean | null;
   results: FillFieldResultDto[];
   error?: string;
+  modalShown?: boolean;
 }
 
 export interface AnswerTemplateDto {

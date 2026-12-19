@@ -17,6 +17,7 @@ import type {
   JobSnapshotInput,
   MatchRunDto,
   RegisterWorkspaceResponse,
+  SavedAnswersDto,
   ScanResultDto,
   StatusResponse,
   WorkspaceDto,
@@ -164,6 +165,20 @@ export function setFolder(rootPath: string): Promise<RequestResult<WorkspaceDto>
   });
 }
 
+export function getSavedAnswers(): Promise<RequestResult<SavedAnswersDto>> {
+  return authed<SavedAnswersDto>("/workspaces/me/answers", { method: "GET", timeoutMs: 8000 });
+}
+
+export function saveSavedAnswers(
+  answers: SavedAnswersDto,
+): Promise<RequestResult<SavedAnswersDto>> {
+  return authed<SavedAnswersDto>("/workspaces/me/answers", {
+    method: "PUT",
+    body: JSON.stringify(answers),
+    timeoutMs: 8000,
+  });
+}
+
 export function listDocuments(): Promise<RequestResult<{ items: DocumentDto[] }>> {
   return authed<{ items: DocumentDto[] }>("/documents", { method: "GET" });
 }
@@ -264,6 +279,9 @@ export function planAutofill(
   return authed<AutofillPlanDto>("/autofill/plan", {
     method: "POST",
     body: JSON.stringify(input),
+    // Must exceed the server's AI budget (up to two 20s attempts): the server
+    // degrades to rules/unresolved fields after that, and we need to stay
+    // connected long enough to receive its fallback response.
     timeoutMs: 45000,
   });
 }

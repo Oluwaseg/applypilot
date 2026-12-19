@@ -160,6 +160,8 @@ function AutofillCard({ jobId }: { jobId: string }) {
         value: field.value ?? "",
         type: field.type,
         tag: field.type === "file" ? "input" : field.type === "select-one" || field.type === "select-multiple" ? "select" : field.type === "textarea" ? "textarea" : field.type === "contenteditable" ? "contenteditable" : "input",
+        label: field.label,
+        source: field.source,
       }));
 
     let filePayload: FillFormPayloadDto["file"] = null;
@@ -191,18 +193,55 @@ function AutofillCard({ jobId }: { jobId: string }) {
       }
     }
 
-    const response = await send<FillFormResponseDto>({
-      type: MESSAGES.formFill,
+    // Open the inline review modal in the page.
+    const reviewResponse = await send<FillFormResponseDto>({
+      type: MESSAGES.formReview,
       payload: { mappings, file: filePayload } satisfies FillFormPayloadDto,
     });
-    setBusy(null);
-    if (!response.ok) {
-      setError(response.error ?? "Could not fill this page");
+    if (!reviewResponse.ok) {
+      setBusy(null);
+      setError(reviewResponse.error ?? "Could not open the review modal");
       return;
     }
-    setFillResult(response);
+    if (!reviewResponse.modalShown) {
+      setBusy(null);
+      setError("The review modal did not open on this page");
+      return;
+    }
+
+    // Wait for the user to confirm or close the review modal. There is no
+    // fixed 60s cutoff: reviewing and editing answers can take a while.
+    let pollAttempts = 0;
+    const maxPolls = 1800; // ~6 minutes at 200ms, a safety net only
+    let result: { ok: boolean; outcome?: FillFormResponseDto; error?: string } | null = null;
+    while (pollAttempts < maxPolls) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      pollAttempts += 1;
+      result = await send<{ ok: boolean; outcome?: FillFormResponseDto; error?: string }>({
+        type: MESSAGES.getReviewResult,
+      });
+      if (result && (result.ok || (result.error && result.error !== "no result yet"))) break;
+      // result.ok === false means "no result yet" — keep polling.
+    }
+    setBusy(null);
+
+    if (!result || !result.ok || !result.outcome) {
+      if (result?.ok && result.error) {
+        setNotice(result.error);
+      } else if (result?.error?.startsWith("Review cancelled")) {
+        setNotice(result.error);
+      } else {
+        setError(result?.error ?? "The review was cancelled or timed out.");
+      }
+      return;
+    }
+
+    const outcome = result.outcome;
+    setFillResult(outcome);
     setNotice(
-      `Filled ${response.filled} field${response.filled === 1 ? "" : "s"}. Review the page before doing anything else.`,
+      outcome.failed > 0 || outcome.fileOk === false
+        ? `${outcome.failed} field${outcome.failed === 1 ? "" : "s"} could not be filled.${outcome.fileOk === false ? " Resume upload failed — do not submit." : ""}`
+        : `Filled ${outcome.filled} field${outcome.filled === 1 ? "" : "s"}. Review the page before doing anything else.`,
     );
   }
 
@@ -400,7 +439,7 @@ function AutofillCard({ jobId }: { jobId: string }) {
 
                   <div className="row-buttons">
                     <button type="button" onClick={() => void fill()} disabled={busy !== null || plan.fields.length === 0}>
-                      {busy === "fill" ? "Filling…" : "Fill this form"}
+                      {busy === "fill" ? "Waiting for review…" : "Review & fill"}
                     </button>
                     <button type="button" className="ghost" onClick={() => void scan()} disabled={busy !== null}>
                       {busy === "scan" ? "Reading…" : "Rescan"}
