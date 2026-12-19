@@ -25,3 +25,6 @@ storage/
 # os
 .DS_Store
 Thumbs.db
+
+.freebuff
+.cloud-attachments
