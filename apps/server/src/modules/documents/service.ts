@@ -25,6 +25,14 @@ type DocWithVersions = Document & { versions: VersionWithProfile[] };
 // versions score ≈0.96.
 const DRIFT_THRESHOLD = 0.995;
 
+function safeReason(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === "AbortError") return "AI request timed out";
+    return error.message.slice(0, 200);
+  }
+  return "AI request failed";
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -590,7 +598,12 @@ export async function tailorDocument(
       ? prismaDoc.versions.find((version) => version.id === input.versionId)
       : prismaDoc.versions.find((version) => version.profile)) ?? null;
 
-  const aiResult = await tailorProfileWithAi(baseDto.profile, job);
+  let aiResult: Awaited<ReturnType<typeof tailorProfileWithAi>>;
+  try {
+    aiResult = await tailorProfileWithAi(baseDto.profile, job);
+  } catch (error) {
+    throw new ApiError(502, "AI_UNAVAILABLE", `Resume tailoring failed: ${safeReason(error)}`);
+  }
 
   const tailoredProfile = structuredClone(baseDto.profile) as ResumeProfile;
   const bulletDiffs: Array<{
@@ -637,7 +650,12 @@ export async function tailorDocument(
   }
 
   const { ResumeProfileSchema } = await import("@applypilot/validators");
-  const validatedProfile = ResumeProfileSchema.parse(tailoredProfile);
+  let validatedProfile: ResumeProfile;
+  try {
+    validatedProfile = ResumeProfileSchema.parse(tailoredProfile);
+  } catch (error) {
+    throw new ApiError(502, "AI_UNAVAILABLE", `Resume tailoring failed: ${safeReason(error)}`);
+  }
 
   const summaryDiff =
     baseDto.profile.summary !== validatedProfile.summary

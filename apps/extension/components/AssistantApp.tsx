@@ -476,7 +476,7 @@ export default function AssistantApp() {
         documentId: selected.documentId,
         jobId,
       });
-      if (!response.ok || !response.data) {
+      if (!response.ok || !response.data?.document?.id) {
         setError(response.error ?? "Could not tailor this resume.");
         return;
       }

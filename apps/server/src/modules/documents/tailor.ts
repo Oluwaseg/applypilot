@@ -70,7 +70,8 @@ export async function tailorProfileWithAi(
       body: JSON.stringify({
         model: env.aiModel,
         temperature: 0.3,
-        max_tokens: 3000,
+        max_tokens: 4000,
+        reasoning_effort: "low",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           {
