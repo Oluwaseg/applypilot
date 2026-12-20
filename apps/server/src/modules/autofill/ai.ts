@@ -2,6 +2,7 @@ import { CANDIDATE_FIELDS, type CandidateField } from "@applypilot/constants";
 import { z } from "zod";
 import type { FormFieldInput } from "@applypilot/validators";
 import { env } from "../../config/env.js";
+import { redactPersonalData } from "../../lib/redact.js";
 
 const GuessSchema = z.object({
   fieldId: z.string().min(1).max(80),
@@ -82,7 +83,7 @@ function buildUserPrompt(fields: FormFieldInput[], context: DraftContext): strin
       ? `Years of experience (from profile): ${context.yearsExperience}`
       : "",
     context.skills.length > 0 ? `Skills: ${context.skills.slice(0, 40).join(", ")}` : "",
-    context.summary ? `Candidate summary: ${words(context.summary).slice(0, 800)}` : "",
+    context.summary ? `Candidate summary: ${words(redactPersonalData(context.summary)).slice(0, 800)}` : "",
     "",
     "Fields:",
     JSON.stringify(compactFields),

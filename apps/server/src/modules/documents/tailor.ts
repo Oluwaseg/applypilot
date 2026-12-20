@@ -2,6 +2,7 @@ import type { Job } from "@prisma/client";
 import type { ResumeProfile } from "@applypilot/validators";
 import { z } from "zod";
 import { env } from "../../config/env.js";
+import { redactPersonalData } from "../../lib/redact.js";
 
 const MAX_DESCRIPTION_CHARS = 8000;
 
@@ -79,17 +80,17 @@ async function callOnce(profile: ResumeProfile, job: Job): Promise<AiResult> {
               job.location ? `Location: ${job.location}` : null,
               "",
               "Job description:",
-              job.descriptionText.slice(0, MAX_DESCRIPTION_CHARS),
+              redactPersonalData(job.descriptionText).slice(0, MAX_DESCRIPTION_CHARS),
               "",
               "Resume summary:",
-              profile.summary,
+              redactPersonalData(profile.summary),
               "",
               "Skills:",
               profile.skills.map((group) => `${group.category}: ${group.items.join(", ")}`).join("\n"),
               "",
               "Experience:",
               profile.experience
-                .map((entry, index) => `[${index}] ${entry.title} at ${entry.company}\n${entry.bullets.map((bullet) => `- ${bullet}`).join("\n")}`)
+                .map((entry, index) => `[${index}] ${entry.title} at ${entry.company}\n${entry.bullets.map((bullet) => `- ${redactPersonalData(bullet)}`).join("\n")}`)
                 .join("\n\n"),
             ]
               .filter((line) => line !== null)

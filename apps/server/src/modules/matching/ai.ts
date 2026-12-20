@@ -1,6 +1,7 @@
 import type { Job } from "@prisma/client";
 import { JobRequirementsSchema, type JobRequirementsInput } from "@applypilot/validators";
 import { env } from "../../config/env.js";
+import { redactPersonalData } from "../../lib/redact.js";
 
 const MAX_DESCRIPTION_CHARS = 8000;
 
@@ -78,7 +79,7 @@ export async function extractRequirementsWithAi(job: Job): Promise<AiResult> {
               job.location ? `Location: ${job.location}` : null,
               "",
               "Posting:",
-              job.descriptionText.slice(0, MAX_DESCRIPTION_CHARS),
+              redactPersonalData(job.descriptionText).slice(0, MAX_DESCRIPTION_CHARS),
             ]
               .filter((line) => line !== null)
               .join("\n"),
