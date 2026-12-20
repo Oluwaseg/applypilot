@@ -162,9 +162,9 @@ export async function interpretAmbiguousFields(
 ): Promise<AiFieldGuess[]> {
   if (fields.length === 0) return [];
   let lastError: unknown = null;
-  // Each attempt can consume the full AI timeout; keep the worst-case budget
-  // below the extension's 45s plan request timeout.
-  const attempts = Math.max(1, Math.min(2, Math.floor(25000 / env.aiTimeoutMs)));
+  // Some routed models return only reasoning text (no answer). Retry once when
+  // two attempts still fit under the extension's 45s plan request timeout.
+  const attempts = env.aiTimeoutMs <= 22000 ? 2 : 1;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       return await callOnce(fields, context);

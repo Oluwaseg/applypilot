@@ -300,7 +300,31 @@ function labelFor(element: HTMLElement, root: ParentNode): string {
   const nearby = nearbyQuestionLabel(element);
   if (nearby) return nearby;
 
+  if (element instanceof HTMLInputElement && element.type === "file") {
+    const heading = uploadHeadingLabel(element);
+    if (heading) return heading;
+  }
+
   return cleanText(element.getAttribute("placeholder"));
+}
+
+/** A file dropzone often has its name in a heading inside the block
+ *  (Ashby: "Autofill from resume") instead of a label element. */
+function uploadHeadingLabel(element: HTMLElement): string {
+  let container: HTMLElement | null = element.parentElement;
+  for (let depth = 0; depth < 5 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
+    if (container.querySelectorAll("input, textarea, select").length > 3) break;
+    const heading = container.querySelector(
+      "h1, h2, h3, h4, legend, strong, [class*='title'], [class*='heading']",
+    );
+    const text = cleanText(heading?.textContent, 80);
+    if (text && !/^(upload|drop|attach|choose|select|add) (file|here|a file|files)\b/i.test(text)) {
+      return text;
+    }
+    container = container.parentElement;
+  }
+  return "";
 }
 
 function nearbyQuestionLabel(element: HTMLElement): string {
@@ -353,15 +377,21 @@ function groupQuestion(element: HTMLElement): string {
     }
   }
   let container: HTMLElement | null = element.parentElement;
-  for (let depth = 0; depth < 6 && container; depth += 1) {
+  for (let depth = 0; depth < 8 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
     const peers = container.querySelectorAll('input[type="radio"], input[type="checkbox"]');
     if (peers.length >= 2) {
       const heading = container.querySelector(
-        ":scope > label, :scope > legend, :scope > .application-label, :scope > [class*='question'], :scope > [class*='label']",
+        ":scope > label, :scope > legend, :scope > .application-label, :scope > [class*='question-title'], :scope > [class*='title'], :scope > [class*='label'], :scope > h1, :scope > h2, :scope > h3, :scope > h4",
       );
       const text = cleanText(heading?.textContent, 300);
-      if (text) return text;
-      break;
+      if (text) {
+        // A heading that is just one of the option labels is not the question.
+        const optionLabels = Array.from(peers)
+          .map((peer) => labelKey(labelFor(peer as HTMLElement, document)))
+          .filter(Boolean);
+        if (!optionLabels.includes(labelKey(text))) return text;
+      }
     }
     container = container.parentElement;
   }
@@ -422,7 +452,34 @@ function checkboxGroupFor(checkbox: HTMLInputElement, root: ParentNode): Checkbo
     );
     if (boxes.length >= 2) {
       if (boxes.length > 15) return null;
+      // Only real groups: boxes that share a name (Lever pronouns) or live in
+      // one fieldset block (Ashby checkbox cards).
+      const sameName = boxes.every((box) => box.name !== "" && box.name === boxes[0]!.name);
+      const enclosing = checkbox.closest("fieldset");
+      const inFieldset = Boolean(enclosing && boxes.every((box) => enclosing.contains(box)));
+      if (!sameName && !inFieldset) {
+        container = container.parentElement;
+        continue;
+      }
       if (boxes.some((box) => labelKey(optionText(box)) === labelKey(question))) return null;
+      if (sameName) {
+        // Grow to the whole question block: Lever splits pronouns into a grid
+        // of small rows that all belong to one question.
+        const groupName = boxes[0]!.name;
+        let root = container;
+        let probe = root.parentElement;
+        for (let depth = 0; depth < 8 && probe; depth += 1) {
+          if (probe.tagName === "FORM" || probe.tagName === "BODY") break;
+          const all = Array.from(probe.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+          if (all.length > 15 || all.some((box) => box.name !== groupName)) break;
+          if (all.length >= boxes.length) root = probe;
+          probe = probe.parentElement;
+        }
+        const groupBoxes = Array.from(
+          root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+        ).filter((box) => box.name === groupName);
+        return { root, question, boxes: groupBoxes };
+      }
       return { root: container, question, boxes };
     }
     container = container.parentElement;
@@ -777,6 +834,73 @@ async function setComboboxValue(
 
   if (expanded) await closeCombobox(element);
   return ok;
+}
+
+const SUGGESTION_SELECTOR = [
+  '[role="listbox"] [role="option"]',
+  '[role="option"]',
+  ".dropdown-location",
+  ".dropdown-results > *",
+  '[class*="suggestions"] li',
+  '[class*="suggestions"] > *',
+  '[class*="typeahead"] li',
+  ".pac-item",
+].join(", ");
+
+/** True when the input has a suggestion list next to it (Lever location box,
+ *  Google Places, address lookups). */
+function hasAutocompleteWidget(element: HTMLElement): boolean {
+  if (!(element instanceof HTMLInputElement)) return false;
+  if (
+    element.getAttribute("role") === "combobox" ||
+    element.hasAttribute("aria-autocomplete") ||
+    element.hasAttribute("list")
+  ) {
+    return true;
+  }
+  const scope =
+    element.closest("label, .application-field, [class*='field'], [class*='form-group']") ??
+    element.parentElement;
+  if (!scope) return false;
+  return Boolean(
+    scope.querySelector(
+      '[class*="dropdown"], [class*="suggest"], [class*="autocomplete"], [class*="typeahead"], [role="listbox"]',
+    ),
+  );
+}
+
+/** Waits briefly for the suggestion list, then clicks the best match so the
+ *  page can store its own resolved value (Lever keeps a hidden location). */
+async function pickAutocompleteSuggestion(element: HTMLInputElement, value: string): Promise<boolean> {
+  const shell =
+    element.closest("label, .application-field, [class*='field'], [class*='form-group']") ??
+    element.parentElement ??
+    document.body;
+  const visibleOptions = (): HTMLElement[] =>
+    Array.from(shell.querySelectorAll<HTMLElement>(SUGGESTION_SELECTOR)).filter(
+      (option) =>
+        !isInsideOwnUi(option) &&
+        option !== element &&
+        isVisible(option) &&
+        cleanText(option.textContent).length > 0,
+    );
+  let found: HTMLElement[] = [];
+  for (let elapsed = 0; elapsed < 3000; elapsed += 150) {
+    found = visibleOptions();
+    if (found.length > 0) break;
+    await sleep(150);
+  }
+  if (found.length === 0) return false;
+  let best: { node: HTMLElement; score: number } | null = null;
+  for (const node of found) {
+    const text = cleanText(node.textContent, 300);
+    const score = optionMatchScore({ value: text, label: text }, value);
+    if (score >= 60 && (!best || score > best.score)) best = { node, score };
+  }
+  if (!best) return false;
+  fireMouseSequence(best.node);
+  await sleep(200);
+  return true;
 }
 
 /* --------------------------------------------------------------- detection */
@@ -1392,6 +1516,15 @@ function setNativeValueNow(element: HTMLElement, value: string): boolean {
 
   apply(value);
 
+  if (element instanceof HTMLInputElement && hasAutocompleteWidget(element)) {
+    // Search widgets such as Lever's location box listen for key events, not
+    // only for input events.
+    const last = value.slice(-1) || " ";
+    const keyInit = { key: last, bubbles: true, cancelable: true };
+    element.dispatchEvent(new KeyboardEvent("keydown", keyInit));
+    element.dispatchEvent(new KeyboardEvent("keyup", keyInit));
+  }
+
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
     const actual = element.value;
     if (actual === value) return true;
@@ -1782,7 +1915,16 @@ async function fillLocal(payload: FillRequestPayload): Promise<FillOutcome> {
         if (element.type === "radio") ok = setRadio(element, mapping.value);
         else if (element.type === "checkbox") ok = setCheckbox(element, mapping.value);
         else if (element.type === "file") ok = false;
-        else ok = await setNativeValue(element, mapping.value);
+        else {
+          ok = await setNativeValue(element, mapping.value);
+          if (
+            ok &&
+            ["text", "search", "email", "tel", "url"].includes(element.type) &&
+            hasAutocompleteWidget(element)
+          ) {
+            await pickAutocompleteSuggestion(element, mapping.value);
+          }
+        }
       } else {
         ok = await setNativeValue(element, mapping.value);
       }

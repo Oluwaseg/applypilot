@@ -73,7 +73,8 @@ function shorten(value: string, max = 110): string {
 function fieldKind(type: string): string {
   const value = type.toLowerCase();
   if (value === "checkbox") return "Checkbox";
-  if (value === "radio") return "Choice";
+  if (value === "radio" || value === "button-group") return "Choice";
+  if (value === "checkbox-group") return "Choices";
   if (value.startsWith("select")) return "Dropdown";
   if (value === "file") return "Upload";
   if (value === "textarea") return "Long answer";

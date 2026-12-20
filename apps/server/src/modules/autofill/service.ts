@@ -314,6 +314,11 @@ export async function planAutofill(
     }
 
     if (field.tag === "input" && field.type === "file") {
+      // Optional helper uploads such as Ashby's "Autofill from resume" box are
+      // not application requirements; do not list them as gaps.
+      if (!field.required && /autofill|quick apply|parse (your )?resume/i.test(fieldText(field))) {
+        continue;
+      }
       setUnresolved(field);
       continue;
     }
@@ -330,7 +335,11 @@ export async function planAutofill(
       const raw = values[rule.field];
       let value: string | null = raw || null;
       if (value && isChoiceField(field)) {
-        value = resolveOption(field.options, value, field.type === "checkbox-group");
+        value = resolveOption(field.options, value);
+        // A dropdown labelled "What is your location?" often lists countries.
+        if (!value && rule.field === "location" && values.country) {
+          value = resolveOption(field.options, values.country);
+        }
       }
       if (value) {
         entries.set(field.fieldId, {
