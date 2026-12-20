@@ -24,6 +24,7 @@ import {
   splitDocument,
   tailorDocument,
   exportDocumentPdf,
+  listTailoredDocuments,
   updateDocumentOverride,
   getApplication,
   saveApplication,
@@ -438,6 +439,23 @@ export default defineBackground(() => {
         return false;
       }
       return reply(saveApplication(jobId, input as Record<string, unknown>), sendResponse);
+    }
+
+    if (type === MESSAGES.documentTailored) {
+      const documentId = payload.documentId;
+      if (typeof documentId !== "string" || documentId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Document id is required" });
+        return false;
+      }
+      void listTailoredDocuments(documentId).then((response) => {
+        sendResponse({
+          ok: response.ok,
+          status: response.status,
+          data: { items: response.data ?? [] },
+          error: response.error,
+        });
+      });
+      return false;
     }
 
     if (type === MESSAGES.documentExportPdf) {

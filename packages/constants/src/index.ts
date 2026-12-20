@@ -67,6 +67,7 @@ export const MESSAGES = {
   documentFile: "documents/file",
   documentTailor: "documents/tailor",
   documentExportPdf: "documents/export-pdf",
+  documentTailored: "documents/tailored",
   applicationGet: "applications/get",
   applicationSave: "applications/save",
 } as const;

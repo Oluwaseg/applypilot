@@ -334,6 +334,7 @@ export default function AssistantApp() {
   const [showAllUnresolved, setShowAllUnresolved] = useState(false);
   const [tailorResult, setTailorResult] = useState<TailorResumeResponseDto | null>(null);
   const [pdfExported, setPdfExported] = useState(false);
+  const [tailoredHistory, setTailoredHistory] = useState<DocumentDto[]>([]);
   const [application, setApplication] = useState<ApplicationDto | null>(null);
 
   // Status + last captured job tracking.
@@ -424,6 +425,25 @@ export default function AssistantApp() {
   const selected = run?.selectedDocumentId
     ? run.results.find((result) => result.documentId === run.selectedDocumentId) ?? null
     : null;
+
+  useEffect(() => {
+    if (!selected?.documentId) {
+      setTailoredHistory([]);
+      return;
+    }
+    let alive = true;
+    void send<RequestResult<{ items: DocumentDto[] }>>({
+      type: MESSAGES.documentTailored,
+      documentId: selected.documentId,
+    }).then((response) => {
+      if (!alive) return;
+      if (response.ok && response.data) setTailoredHistory(response.data.items);
+      else setTailoredHistory([]);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selected?.documentId]);
 
   const resetPlan = useCallback(() => {
     setPlan(null);
@@ -912,6 +932,29 @@ export default function AssistantApp() {
                     </span>
                   )}
                 </div>
+              </section>
+            )}
+
+            {tailoredHistory.length > 0 && (
+              <section className="ap-card ap-resume">
+                <div className="ap-resume-head">
+                  <span className="ap-label">Tailoring history</span>
+                </div>
+                <ul className="ap-list">
+                  {tailoredHistory.map((doc) => (
+                    <li key={doc.id} className="ap-row">
+                      <span className="ap-hint">{doc.baseName}</span>
+                      <button
+                        type="button"
+                        className="ap-btn ap-btn-secondary"
+                        onClick={() => void choose(doc.id)}
+                        disabled={busy !== null}
+                      >
+                        Use this
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 

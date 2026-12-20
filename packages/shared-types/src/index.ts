@@ -110,6 +110,7 @@ export interface DocumentVersionDto {
   format: "PDF" | "DOCX";
   path: string;
   isOriginal: boolean;
+  generatedFromVersionId?: string | null;
 }
 
 export interface DocumentDto {

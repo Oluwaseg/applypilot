@@ -15,6 +15,7 @@ import { requireWorkspace } from "../../middleware/workspace.js";
 import {
   getDocumentDto,
   listDocuments,
+  listTailoredDocuments,
   mergeDocuments,
   scanWorkspace,
   splitDocument,
@@ -134,6 +135,14 @@ documentsRouter.post("/:id/split", async (req, res, next) => {
 documentsRouter.post("/:id/export-pdf", async (req, res, next) => {
   try {
     res.json(await exportDocumentPdf(req.workspace!.id, req.params.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+documentsRouter.get("/:id/tailored", async (req, res, next) => {
+  try {
+    res.json({ items: await listTailoredDocuments(req.workspace!.id, req.params.id) });
   } catch (error) {
     next(error);
   }

@@ -233,6 +233,10 @@ export function tailorDocument(
   });
 }
 
+export function listTailoredDocuments(documentId: string): Promise<RequestResult<DocumentDto[]>> {
+  return authed<DocumentDto[]>(`/documents/${encodeURIComponent(documentId)}/tailored`, { method: "GET" });
+}
+
 export function exportDocumentPdf(documentId: string): Promise<RequestResult<DocumentDto>> {
   return authed<DocumentDto>(`/documents/${encodeURIComponent(documentId)}/export-pdf`, {
     method: "POST",

@@ -90,6 +90,7 @@ export function toDocumentDto(document: DocWithVersions): DocumentDto {
         format: version.format as "PDF" | "DOCX",
         path: version.path,
         isOriginal: version.isOriginal,
+        generatedFromVersionId: version.generatedFromVersionId,
       })),
   };
 }
@@ -653,6 +654,54 @@ export async function exportDocumentPdf(
   });
 
   return getDocumentDto(workspaceId, documentId);
+}
+
+export async function listTailoredDocuments(
+  workspaceId: string,
+  documentId: string,
+): Promise<DocumentDto[]> {
+  let base = await prisma.document.findFirst({
+    where: { id: documentId, workspaceId },
+    include: { versions: true },
+  });
+  if (!base) throw notFound("Document not found");
+
+  // Allow passing either the original resume or one of its tailored copies.
+  const derivedVersion = base.versions.find((version) => version.generatedFromVersionId);
+  if (derivedVersion?.generatedFromVersionId) {
+    const sourceVersion = await prisma.documentVersion.findUnique({
+      where: { id: derivedVersion.generatedFromVersionId },
+      select: { documentId: true },
+    });
+    if (sourceVersion?.documentId) {
+      const sourceDoc = await prisma.document.findFirst({
+        where: { id: sourceVersion.documentId, workspaceId },
+        include: { versions: true },
+      });
+      if (sourceDoc) base = sourceDoc;
+    }
+  }
+
+  const baseVersionIds = base.versions.map((version) => version.id);
+  if (baseVersionIds.length === 0) return [];
+
+  const tailoredVersions = await prisma.documentVersion.findMany({
+    where: { generatedFromVersionId: { in: baseVersionIds } },
+    select: { documentId: true },
+  });
+  const tailoredIds = [...new Set(tailoredVersions.map((version) => version.documentId))];
+  if (tailoredIds.length === 0) return [];
+
+  const docs = await prisma.document.findMany({
+    where: { id: { in: tailoredIds }, workspaceId },
+    include: docInclude,
+    orderBy: { createdAt: "desc" },
+  });
+  const result: DocumentDto[] = [];
+  for (const doc of docs) {
+    result.push(await getDocumentDto(workspaceId, doc.id));
+  }
+  return result;
 }
 
 export async function tailorDocument(
