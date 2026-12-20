@@ -22,6 +22,7 @@ import {
   scanDocuments,
   setFolder,
   splitDocument,
+  tailorDocument,
   updateDocumentOverride,
   type RequestResult,
 } from "../lib/api";
@@ -415,6 +416,16 @@ export default defineBackground(() => {
         return false;
       }
       return rawReply(fetchDocumentFile(downloadPath), sendResponse);
+    }
+
+    if (type === MESSAGES.documentTailor) {
+      const documentId = payload.documentId;
+      const jobId = payload.jobId;
+      if (typeof documentId !== "string" || typeof jobId !== "string") {
+        sendResponse({ ok: false, status: 400, error: "Document and job ids are required" });
+        return false;
+      }
+      return reply(tailorDocument(documentId, jobId), sendResponse);
     }
 
     return false;

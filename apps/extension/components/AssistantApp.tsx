@@ -8,6 +8,7 @@ import type {
   MatchRunDto,
   ResumeMatchDto,
   StatusResponse,
+  TailorResumeResponseDto,
 } from "@applypilot/shared-types";
 import type { DocumentFileResult, RequestResult } from "../lib/api";
 import {
@@ -89,7 +90,7 @@ const SOURCE_LABEL: Record<AutofillPlanDto["fields"][number]["source"], string> 
   ai: "AI draft",
 };
 
-type Busy = "match" | "choose" | "scan" | "fill" | null;
+type Busy = "match" | "choose" | "scan" | "fill" | "tailor" | null;
 
 interface LauncherPos {
   left: number;
@@ -459,6 +460,42 @@ export default function AssistantApp() {
       resetPlan();
     } catch (caught) {
       setError(describeError(caught, "Could not record this resume."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function tailor() {
+    if (!jobId || !selected) return;
+    setBusy("tailor");
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await send<RequestResult<TailorResumeResponseDto>>({
+        type: MESSAGES.documentTailor,
+        documentId: selected.documentId,
+        jobId,
+      });
+      if (!response.ok || !response.data) {
+        setError(response.error ?? "Could not tailor this resume.");
+        return;
+      }
+      const tailoredId = response.data.document.id;
+      const matchResponse = await send<RequestResult<MatchRunDto>>({
+        type: MESSAGES.jobMatch,
+        jobId,
+      });
+      if (matchResponse.ok && matchResponse.data) setRun(matchResponse.data);
+      const selectResponse = await send<RequestResult<MatchRunDto>>({
+        type: MESSAGES.jobSelect,
+        jobId,
+        documentId: tailoredId,
+      });
+      if (selectResponse.ok && selectResponse.data) setRun(selectResponse.data);
+      resetPlan();
+      setNotice("Tailored resume created and selected.");
+    } catch (caught) {
+      setError(describeError(caught, "Could not tailor this resume."));
     } finally {
       setBusy(null);
     }
@@ -863,6 +900,27 @@ export default function AssistantApp() {
                 <strong>No parsed resumes yet</strong>
                 <p>Scan your resume folder in Settings, then come back here.</p>
               </div>
+            )}
+
+            {selected && !plan && (
+              <button
+                type="button"
+                className="ap-btn ap-btn-secondary ap-scan-btn"
+                onClick={() => void tailor()}
+                disabled={busy !== null}
+              >
+                {busy === "tailor" ? (
+                  <span className="ap-scan-inner">
+                    <span className="ap-spinner" />
+                    Tailoring…
+                  </span>
+                ) : (
+                  <span className="ap-scan-inner">
+                    <Icon name="sparkles" />
+                    Tailor resume for this job
+                  </span>
+                )}
+              </button>
             )}
 
             {selected && !plan && (

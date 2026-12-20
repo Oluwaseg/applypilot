@@ -65,6 +65,7 @@ export const MESSAGES = {
   jobSelect: "jobs/select",
   autofillPlan: "autofill/plan",
   documentFile: "documents/file",
+  documentTailor: "documents/tailor",
 } as const;
 
 /**

@@ -9,6 +9,7 @@ import type {
   AutofillPlanDto,
   DetectedFieldDto,
   DocumentDto,
+  TailorResumeResponseDto,
   FillFormPayloadDto,
   JobCaptureResultDto,
   JobDto,
@@ -217,6 +218,17 @@ export function splitDocument(
   return authed<DocumentDto>(`/documents/${encodeURIComponent(id)}/split`, {
     method: "POST",
     body: JSON.stringify({ format }),
+  });
+}
+
+export function tailorDocument(
+  documentId: string,
+  jobId: string,
+): Promise<RequestResult<TailorResumeResponseDto>> {
+  return authed<TailorResumeResponseDto>(`/documents/${encodeURIComponent(documentId)}/tailor`, {
+    method: "POST",
+    body: JSON.stringify({ jobId }),
+    timeoutMs: 45000,
   });
 }
 

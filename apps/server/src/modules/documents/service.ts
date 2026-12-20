@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import type {
   Document,
   DocumentVersion,
@@ -7,12 +8,14 @@ import type {
 } from "@prisma/client";
 import type { DocumentDto, ScanResultDto } from "@applypilot/shared-types";
 import type { ResumeProfile } from "@applypilot/validators";
+import JSZip from "jszip";
 import { prisma } from "../../db/prisma.js";
 import { assertDirectory } from "../../lib/directory.js";
 import { ApiError, badRequest, notFound } from "../../lib/errors.js";
 import { extractText, extractPdfLinks, normalizeForComparison, textSimilarity, type FileFormat } from "./extract.js";
 import { PARSER_VERSION, parseResume } from "./parse.js";
 import { scanFolder, type ScanGroup, type ScannedFile } from "./scanner.js";
+import { tailorProfileWithAi } from "./tailor.js";
 
 type VersionWithProfile = DocumentVersion & { profile: ResumeProfileRow | null };
 type DocWithVersions = Document & { versions: VersionWithProfile[] };
@@ -313,11 +316,19 @@ export async function scanWorkspace(workspaceId: string, rootPath: string): Prom
   }
 
   // Reconcile: remove documents whose files no longer exist in the folder.
+  // Tailored copies live under tailored/ and must survive a rescan of the root.
   const seen = output.groups.map((group) => group.baseName);
   if (output.errors.length === 0) {
-    await prisma.document.deleteMany({
-      where: { workspaceId, baseName: { notIn: seen } },
-    });
+    const existing = await prisma.document.findMany({ where: { workspaceId } });
+    const rootPrefix = `${path.resolve(rootPath)}${path.sep}`;
+    for (const document of existing) {
+      if (seen.includes(document.baseName)) continue;
+      const isRootFile =
+        document.sourcePath.startsWith(rootPrefix) &&
+        !document.sourcePath.slice(rootPrefix.length).includes(path.sep);
+      if (!isRootFile) continue;
+      await prisma.document.delete({ where: { id: document.id } });
+    }
   }
 
   const items = await listDocuments(workspaceId);
@@ -434,4 +445,280 @@ export async function splitDocument(
   await upsertGroup(workspaceId, remaining);
 
   return getDocumentDto(workspaceId, document.id);
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function docxParagraph(text: string, bold = false): string {
+  if (!text.trim()) return "";
+  return `<w:p><w:r><w:rPr>${bold ? "<w:b/>" : ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function buildDocxXml(profile: ResumeProfile): string {
+  const parts: string[] = [];
+  parts.push(docxParagraph(profile.identity.fullName, true));
+  if (profile.targeting.headline) parts.push(docxParagraph(profile.targeting.headline));
+  const contact = [
+    profile.identity.email,
+    profile.identity.phone,
+    profile.identity.location,
+    ...profile.identity.links.map((link) => link.url),
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join(" | ");
+  if (contact) parts.push(docxParagraph(contact));
+
+  if (profile.summary) {
+    parts.push(docxParagraph("Summary", true));
+    parts.push(docxParagraph(profile.summary));
+  }
+
+  if (profile.skills.length > 0) {
+    parts.push(docxParagraph("Skills", true));
+    for (const group of profile.skills) {
+      parts.push(docxParagraph(`${group.category}: ${group.items.join(", ")}`));
+    }
+  }
+
+  if (profile.experience.length > 0) {
+    parts.push(docxParagraph("Experience", true));
+    for (const entry of profile.experience) {
+      const range = `${entry.start ?? ""}${entry.start || entry.end ? " - " : ""}${entry.isCurrent ? "Present" : (entry.end ?? "")}`.trim();
+      parts.push(docxParagraph(`${entry.title} — ${entry.company}${range ? ` (${range})` : ""}`, true));
+      if (entry.location) parts.push(docxParagraph(entry.location));
+      for (const bullet of entry.bullets) {
+        parts.push(docxParagraph(`• ${bullet}`));
+      }
+    }
+  }
+
+  if (profile.education.length > 0) {
+    parts.push(docxParagraph("Education", true));
+    for (const entry of profile.education) {
+      parts.push(docxParagraph(`${entry.degree ?? ""}${entry.field ? ` in ${entry.field}` : ""}`.trim()));
+      parts.push(docxParagraph(entry.institution));
+    }
+  }
+
+  if (profile.certifications.length > 0) {
+    parts.push(docxParagraph("Certifications", true));
+    for (const cert of profile.certifications) parts.push(docxParagraph(`• ${cert}`));
+  }
+
+  if (profile.languages.length > 0) {
+    parts.push(docxParagraph("Languages", true));
+    parts.push(docxParagraph(profile.languages.map((item) => `${item.language}${item.level ? ` (${item.level})` : ""}`).join(", ")));
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${parts.filter(Boolean).join("\n    ")}
+    <w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+  </w:body>
+</w:document>`;
+}
+
+async function generateDocx(profile: ResumeProfile): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+  );
+  zip.folder("_rels")!.file(
+    ".rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+  );
+  zip.folder("word")!.file("document.xml", buildDocxXml(profile));
+  const buffer = await zip.generateAsync({ type: "nodebuffer" });
+  return Buffer.from(buffer);
+}
+
+export async function tailorDocument(
+  workspaceId: string,
+  documentId: string,
+  input: { jobId: string; versionId?: string },
+): Promise<{
+  document: DocumentDto;
+  versionId: string;
+  diff: {
+    summary?: { before: string; after: string };
+    bullets: Array<{
+      experienceIndex: number;
+      title: string;
+      company: string;
+      before: string[];
+      after: string[];
+    }>;
+    skillsReordered: boolean;
+  };
+}> {
+  const prismaDoc = await prisma.document.findFirst({
+    where: { id: documentId, workspaceId },
+    include: docInclude,
+  });
+  if (!prismaDoc) throw notFound("Document not found");
+
+  const baseDto = await getDocumentDto(workspaceId, documentId);
+  if (!baseDto.profile) {
+    throw badRequest("This resume has no parsed profile yet; rescan it in Settings");
+  }
+
+  const job = await prisma.job.findFirst({ where: { id: input.jobId, workspaceId } });
+  if (!job) throw notFound("Job not found");
+
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
+  if (!workspace?.rootPath) throw badRequest("No resume folder configured for this workspace");
+
+  const baseVersion =
+    (input.versionId
+      ? prismaDoc.versions.find((version) => version.id === input.versionId)
+      : prismaDoc.versions.find((version) => version.profile)) ?? null;
+
+  const aiResult = await tailorProfileWithAi(baseDto.profile, job);
+
+  const tailoredProfile = structuredClone(baseDto.profile) as ResumeProfile;
+  const bulletDiffs: Array<{
+    experienceIndex: number;
+    title: string;
+    company: string;
+    before: string[];
+    after: string[];
+  }> = [];
+
+  for (const item of aiResult.experience) {
+    const experience = tailoredProfile.experience[item.index];
+    if (!experience) continue;
+    const before = [...experience.bullets];
+    experience.bullets = item.bullets.slice(0, 8);
+    bulletDiffs.push({
+      experienceIndex: item.index,
+      title: experience.title,
+      company: experience.company,
+      before,
+      after: experience.bullets,
+    });
+  }
+
+  tailoredProfile.summary = aiResult.summary;
+
+  let skillsReordered = false;
+  if (aiResult.skillsPriority.length > 0) {
+    const priority = new Map(
+      aiResult.skillsPriority.map((skill, index) => [skill.toLowerCase(), index]),
+    );
+    for (const group of tailoredProfile.skills) {
+      const before = [...group.items];
+      group.items = [...group.items].sort((left, right) => {
+        const leftIndex = priority.get(left.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+        const rightIndex = priority.get(right.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+        if (leftIndex !== rightIndex) return leftIndex - rightIndex;
+        return 0;
+      });
+      if (group.items.some((value, index) => value !== before[index])) {
+        skillsReordered = true;
+      }
+    }
+  }
+
+  const { ResumeProfileSchema } = await import("@applypilot/validators");
+  const validatedProfile = ResumeProfileSchema.parse(tailoredProfile);
+
+  const summaryDiff =
+    baseDto.profile.summary !== validatedProfile.summary
+      ? { before: baseDto.profile.summary, after: validatedProfile.summary }
+      : undefined;
+
+  const tailoredDir = path.join(workspace.rootPath, "tailored");
+  await mkdir(tailoredDir, { recursive: true });
+
+  const date = new Date().toISOString().slice(0, 10);
+  const safeCompany = job.company
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "job";
+  let fileName = `${prismaDoc.baseName}__tailored__${safeCompany}__${date}.docx`;
+  let filePath = path.join(tailoredDir, fileName);
+  let counter = 2;
+  while (true) {
+    try {
+      await stat(filePath);
+      fileName = `${prismaDoc.baseName}__tailored__${safeCompany}__${date}__${counter}.docx`;
+      filePath = path.join(tailoredDir, fileName);
+      counter += 1;
+    } catch {
+      break;
+    }
+  }
+
+  const buffer = await generateDocx(validatedProfile);
+  await writeFile(filePath, buffer);
+  const info = await stat(filePath);
+
+  const createdDoc = await prisma.document.create({
+    data: {
+      workspaceId,
+      kind: "RESUME",
+      baseName: `${prismaDoc.baseName} (tailored for ${job.company})`,
+      sourcePath: filePath,
+      pdfPath: null,
+      docxPath: filePath,
+      mtime: BigInt(Math.floor(info.mtimeMs)),
+      size: info.size,
+      parseStatus: "PARSED",
+      parseError: null,
+      needsReview: true,
+      pairConfidence: 1,
+      contentHash: createHash("sha256").update(JSON.stringify(validatedProfile)).digest("hex"),
+    },
+    include: docInclude,
+  });
+
+  const version = await prisma.documentVersion.create({
+    data: {
+      documentId: createdDoc.id,
+      format: "DOCX",
+      path: filePath,
+      label: `tailored:${job.company}`.slice(0, 80),
+      isOriginal: false,
+      generatedFromVersionId: baseVersion?.id ?? null,
+      jobId: job.id,
+      mtime: BigInt(Math.floor(info.mtimeMs)),
+      size: info.size,
+    },
+  });
+
+  await prisma.resumeProfile.create({
+    data: {
+      documentVersionId: version.id,
+      parserVersion: PARSER_VERSION,
+      json: JSON.stringify(validatedProfile),
+    },
+  });
+
+  const fresh = await getDocumentDto(workspaceId, createdDoc.id);
+  return {
+    document: fresh,
+    versionId: version.id,
+    diff: {
+      summary: summaryDiff,
+      bullets: bulletDiffs,
+      skillsReordered,
+    },
+  };
 }

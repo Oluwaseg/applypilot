@@ -104,6 +104,13 @@ export const SplitDocumentSchema = z.object({
  * Answers the candidate typed in Settings (salary expectation, EEO
  * self-identification). Empty string means "not answered".
  */
+export const TailorResumeSchema = z.object({
+  jobId: z.string().min(1),
+  versionId: z.string().min(1).optional(),
+});
+
+export type TailorResumeInput = z.infer<typeof TailorResumeSchema>;
+
 export const SavedAnswersSchema = z.object({
   salaryExpectation: z.string().trim().max(120).default(""),
   gender: z.string().trim().max(120).default(""),

@@ -7,6 +7,7 @@ import {
   DocumentOverrideSchema,
   MergeDocumentsSchema,
   SplitDocumentSchema,
+  TailorResumeSchema,
 } from "@applypilot/validators";
 import { prisma } from "../../db/prisma.js";
 import { badRequest, forbidden, notFound } from "../../lib/errors.js";
@@ -17,6 +18,7 @@ import {
   mergeDocuments,
   scanWorkspace,
   splitDocument,
+  tailorDocument,
   updateOverride,
 } from "./service.js";
 
@@ -123,6 +125,20 @@ documentsRouter.post("/:id/split", async (req, res, next) => {
   try {
     const body = SplitDocumentSchema.parse(req.body ?? {});
     res.json(await splitDocument(req.workspace!.id, req.params.id, body.format));
+  } catch (error) {
+    next(error);
+  }
+});
+
+documentsRouter.post("/:id/tailor", async (req, res, next) => {
+  try {
+    const body = TailorResumeSchema.parse(req.body ?? {});
+    res.json(
+      await tailorDocument(req.workspace!.id, req.params.id, {
+        jobId: body.jobId,
+        versionId: body.versionId,
+      }),
+    );
   } catch (error) {
     next(error);
   }

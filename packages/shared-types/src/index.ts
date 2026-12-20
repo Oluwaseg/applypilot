@@ -75,6 +75,24 @@ export interface RegisterWorkspaceResponse {
 
 export type ParseStatus = "PENDING" | "PARSED" | "FAILED" | "DRIFTED";
 
+export interface TailorResumeBulletDiffDto {
+  experienceIndex: number;
+  title: string;
+  company: string;
+  before: string[];
+  after: string[];
+}
+
+export interface TailorResumeResponseDto {
+  document: DocumentDto;
+  versionId: string;
+  diff: {
+    summary?: { before: string; after: string };
+    bullets: TailorResumeBulletDiffDto[];
+    skillsReordered: boolean;
+  };
+}
+
 export interface DocumentVersionDto {
   id: string;
   label: string;
