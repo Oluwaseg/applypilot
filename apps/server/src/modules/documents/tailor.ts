@@ -52,10 +52,7 @@ function extractJson(content: string): unknown {
   }
 }
 
-export async function tailorProfileWithAi(
-  profile: ResumeProfile,
-  job: Job,
-): Promise<AiResult> {
+async function callOnce(profile: ResumeProfile, job: Job): Promise<AiResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), env.aiTimeoutMs);
 
@@ -141,4 +138,24 @@ export async function tailorProfileWithAi(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function tailorProfileWithAi(
+  profile: ResumeProfile,
+  job: Job,
+): Promise<AiResult> {
+  let lastError: unknown = null;
+  const attempts = env.aiTimeoutMs <= 22000 ? 2 : 1;
+  const startedAt = Date.now();
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0 && Date.now() - startedAt > 34000) break;
+    try {
+      return await callOnce(profile, job);
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : "";
+      if (/AI router returned 4\d\d/.test(message)) break;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("AI request failed");
 }
