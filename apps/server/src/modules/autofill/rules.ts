@@ -324,6 +324,8 @@ const OPTION_STATE_ALIASES: Record<string, string> = {
   sd: "south dakota", tn: "tennessee", tx: "texas", ut: "utah", vt: "vermont",
   va: "virginia", wa: "washington", wv: "west virginia", wi: "wisconsin", wy: "wyoming",
   dc: "district of columbia", us: "united states", usa: "united states", uk: "united kingdom",
+  // Saved EEO answers say "Male"/"Female"; many forms list "Man"/"Woman".
+  male: "man", female: "woman",
 };
 
 function canonicalOptionPhrase(value: string): string {
@@ -390,6 +392,7 @@ function scoreOption(
 export function resolveOption(
   options: Array<{ value: string; label: string }>,
   answer: string,
+  strict = false,
 ): string | null {
   const trimmed = answer.trim();
   if (!trimmed) return null;
@@ -397,9 +400,10 @@ export function resolveOption(
   // content script can type it and select the matching option live.
   if (options.length === 0) return trimmed;
 
+  const minimum = strict ? 95 : 60;
   const ranked = options
     .map((option) => ({ option, score: scoreOption(option, trimmed) }))
-    .filter((entry) => entry.score >= 60)
+    .filter((entry) => entry.score >= minimum)
     .sort(
       (left, right) =>
         right.score - left.score ||

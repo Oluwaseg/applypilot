@@ -146,7 +146,10 @@ function inferSavedAnswer(
   const choice = isChoiceField(field);
   const pick = (answer: string, matchedField: string) => {
     if (!answer) return null;
-    const value = choice ? resolveOption(field.options, answer) : answer;
+    // Multi-select groups and button groups must match the saved answer
+    // closely; a loose match could tick "Veteran" for a non-veteran.
+    const strict = field.type === "checkbox-group" || field.type === "button-group";
+    const value = choice ? resolveOption(field.options, answer, strict) : answer;
     return value ? { value, matchedField } : null;
   };
   if (/(salary|compensation|pay expectation|desired (pay|salary)|expected pay|hourly rate)/i.test(text)) {
@@ -172,7 +175,9 @@ function isChoiceField(field: FormFieldInput): boolean {
     field.tag === "select" ||
     field.type === "radio" ||
     field.type === "select-one" ||
-    field.type === "select-multiple"
+    field.type === "select-multiple" ||
+    field.type === "checkbox-group" ||
+    field.type === "button-group"
   );
 }
 
@@ -197,7 +202,19 @@ function pickFileField(fields: FormFieldInput[]): FormFieldInput | null {
     (field) => field.tag === "input" && field.type === "file",
   );
   if (fileFields.length === 0) return null;
-  return fileFields.find(isResumeField) ?? fileFields[0] ?? null;
+  // Some forms (Ashby) have an extra "autofill from resume" upload box above
+  // the real Resume field. Prefer the field named like a resume, required,
+  // and never a cover-letter box.
+  const score = (field: FormFieldInput): number => {
+    const own = [field.label, field.name, field.id, field.ariaLabel].join(" ");
+    let value = 0;
+    if (/resume|curriculum|\bcv\b/i.test(own)) value += 10;
+    if (/cover/i.test(own)) value -= 10;
+    if (field.required) value += 2;
+    if (isResumeField(field)) value += 1;
+    return value;
+  };
+  return [...fileFields].sort((left, right) => score(right) - score(left))[0] ?? null;
 }
 
 function selectFile(
@@ -312,8 +329,8 @@ export async function planAutofill(
     if (rule && !rule.ambiguous) {
       const raw = values[rule.field];
       let value: string | null = raw || null;
-      if (value && (field.tag === "select" || field.type === "radio")) {
-        value = resolveOption(field.options, value);
+      if (value && isChoiceField(field)) {
+        value = resolveOption(field.options, value, field.type === "checkbox-group");
       }
       if (value) {
         entries.set(field.fieldId, {
@@ -335,7 +352,7 @@ export async function planAutofill(
     const inferredYears = inferYearsAnswer(field, values);
     if (inferredYears) {
       let value: string | null = inferredYears;
-      if (field.tag === "select" || field.type === "radio") {
+      if (isChoiceField(field)) {
         value = resolveOption(field.options, value);
       }
       if (value) {
@@ -395,7 +412,7 @@ export async function planAutofill(
     const template = await findAnswerTemplate(workspaceId, questionText(field));
     if (template) {
       let value: string | null = template.template.answer;
-      if (field.tag === "select" || field.type === "radio") {
+      if (isChoiceField(field)) {
         value = resolveOption(field.options, value);
       }
       if (value) {
@@ -481,7 +498,7 @@ export async function planAutofill(
 
           if (guess.fieldKey) {
             let value = values[guess.fieldKey] || null;
-            if (value && (field.tag === "select" || field.type === "radio")) {
+            if (value && isChoiceField(field)) {
               value = resolveOption(field.options, value);
             }
             if (value) {
@@ -504,8 +521,8 @@ export async function planAutofill(
 
           if (guess.value && canApplyAiValue(field)) {
             let value: string | null = guess.value.slice(0, 1500);
-            if (field.tag === "select" || field.type === "radio") {
-              value = resolveOption(field.options, value);
+            if (isChoiceField(field)) {
+              value = resolveOption(field.options, value, field.type === "checkbox-group");
             }
             if (value) {
               entries.set(field.fieldId, {

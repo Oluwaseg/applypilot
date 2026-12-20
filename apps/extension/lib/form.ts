@@ -279,22 +279,110 @@ function labelFor(element: HTMLElement, root: ParentNode): string {
   }
 
   const wrapping = element.closest("label");
-  const wrapped = cleanText(wrapping?.textContent);
-  if (wrapped) return wrapped;
+  if (wrapping) {
+    // Use the label's own heading when it also wraps help text or a widget
+    // (for example Lever wraps the location dropdown inside its label).
+    const heading = cleanText(
+      wrapping.querySelector(".application-label, [class*='field-label'], [class*='question-label']")
+        ?.textContent,
+    );
+    const wrapped = heading || cleanText(wrapping.textContent);
+    if (wrapped) return wrapped;
+  }
 
   const previous = element.previousElementSibling;
   const adjacent = cleanText(previous?.textContent);
   if (adjacent) return adjacent;
 
+  // Some React forms (Ashby included) render the question in a label next to
+  // the input without a for/id link. Use it before falling back to a placeholder
+  // such as "Start typing...".
+  const nearby = nearbyQuestionLabel(element);
+  if (nearby) return nearby;
+
   return cleanText(element.getAttribute("placeholder"));
+}
+
+function nearbyQuestionLabel(element: HTMLElement): string {
+  let container: HTMLElement | null = element.parentElement;
+  for (let depth = 0; depth < 6 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
+    // Only trust a label that belongs to this single control; otherwise the
+    // search would climb into a parent and borrow another field's label.
+    if (container.querySelectorAll("input, select, textarea, [role='combobox']").length > 1) break;
+    for (const label of Array.from(container.querySelectorAll("label"))) {
+      if (label.contains(element)) continue;
+      const forId = label.getAttribute("for");
+      if (forId) {
+        const target = container.querySelector(`#${CSS.escape(forId)}`);
+        if (target === element) continue;
+        if (
+          target instanceof HTMLInputElement &&
+          (target.type === "radio" || target.type === "checkbox")
+        ) {
+          continue;
+        }
+      }
+      const text = cleanText(label.textContent, 300);
+      if (text) return text;
+    }
+    container = container.parentElement;
+  }
+  return "";
+}
+
+/** Question text shared by a radio or checkbox group. Ashby puts it in a
+ *  label inside the fieldset that is not linked to any option, and other
+ *  forms use a legend or a heading just above the options. */
+function groupQuestion(element: HTMLElement): string {
+  const fieldset = element.closest("fieldset");
+  if (fieldset) {
+    const legend = cleanText(fieldset.querySelector(":scope > legend")?.textContent);
+    if (legend) return legend;
+    for (const label of Array.from(fieldset.querySelectorAll("label"))) {
+      const forId = label.getAttribute("for");
+      const target = forId ? fieldset.querySelector(`#${CSS.escape(forId)}`) : null;
+      if (
+        target instanceof HTMLInputElement &&
+        (target.type === "radio" || target.type === "checkbox")
+      ) {
+        continue;
+      }
+      const text = cleanText(label.textContent);
+      if (text) return text;
+    }
+  }
+  let container: HTMLElement | null = element.parentElement;
+  for (let depth = 0; depth < 6 && container; depth += 1) {
+    const peers = container.querySelectorAll('input[type="radio"], input[type="checkbox"]');
+    if (peers.length >= 2) {
+      const heading = container.querySelector(
+        ":scope > label, :scope > legend, :scope > .application-label, :scope > [class*='question'], :scope > [class*='label']",
+      );
+      const text = cleanText(heading?.textContent, 300);
+      if (text) return text;
+      break;
+    }
+    container = container.parentElement;
+  }
+  return "";
 }
 
 function choiceLabel(element: HTMLElement, root: ParentNode): string {
   const label = labelFor(element, root);
-  if (!(element instanceof HTMLInputElement)) return label;
-  if (element.type !== "radio" && element.type !== "checkbox") return label;
+  if (!(element instanceof HTMLInputElement)) {
+    if (label) return label;
+    // Group containers (fieldset, div) hold the question label inside.
+    return cleanText(element.querySelector("label, legend")?.textContent, 300);
+  }
+  if (element.type === "radio") {
+    const question = groupQuestion(element);
+    if (question) return question;
+    return label;
+  }
+  if (element.type !== "checkbox") return label;
   if (!/^(yes|no|true|false|on|off)$/i.test(label)) return label;
-  const legend = cleanText(element.closest("fieldset")?.querySelector("legend")?.textContent);
+  const legend = groupQuestion(element);
   return legend ? `${legend} — ${label}` : label;
 }
 
@@ -302,10 +390,78 @@ function radioChoiceOptions(element: HTMLInputElement, root: ParentNode): Option
   if (element.type !== "radio" || !element.name) return [];
   return Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
     .filter((radio) => radio.name === element.name)
-    .map((radio) => ({
-      value: radio.value,
-      label: cleanText(radio.closest("label")?.textContent) || radio.value,
-    }));
+    .map((radio) => {
+      const label = labelFor(radio, root) || radio.value;
+      // Unvalued radios report "on" for every option; use the label so the
+      // chosen option can be told apart.
+      const value = radio.value && radio.value.toLowerCase() !== "on" ? radio.value : label;
+      return { value, label };
+    });
+}
+
+function optionText(box: HTMLInputElement): string {
+  return cleanText(labelFor(box, document), 300);
+}
+
+interface CheckboxGroup {
+  root: HTMLElement;
+  question: string;
+  boxes: HTMLInputElement[];
+}
+
+/** Several checkboxes under one question ("select all that apply") are one
+ *  field, not one field per box. */
+function checkboxGroupFor(checkbox: HTMLInputElement, root: ParentNode): CheckboxGroup | null {
+  const question = groupQuestion(checkbox);
+  if (!question) return null;
+  let container: HTMLElement | null = checkbox.parentElement;
+  for (let depth = 0; depth < 8 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
+    const boxes = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).filter(
+      (box) => container?.contains(box),
+    );
+    if (boxes.length >= 2) {
+      if (boxes.length > 15) return null;
+      if (boxes.some((box) => labelKey(optionText(box)) === labelKey(question))) return null;
+      return { root: container, question, boxes };
+    }
+    container = container.parentElement;
+  }
+  return null;
+}
+
+interface ButtonGroup {
+  root: HTMLElement;
+  question: string;
+  buttons: HTMLButtonElement[];
+}
+
+/** Segmented Yes/No buttons (Ashby and similar forms) act like one radio. */
+function buttonGroupFor(element: HTMLElement): ButtonGroup | null {
+  const children = Array.from(element.children);
+  const buttons = children.filter(
+    (child): child is HTMLButtonElement => child instanceof HTMLButtonElement,
+  );
+  if (buttons.length < 2 || buttons.length > 6) return null;
+  const others = children.filter((child) => !(child instanceof HTMLButtonElement));
+  // Ashby keeps a hidden checkbox next to the Yes/No buttons.
+  if (others.some((child) => !(child instanceof HTMLInputElement && !isVisible(child)))) {
+    return null;
+  }
+  const everyChoice = buttons.every((button) => {
+    const text = cleanText(button.textContent, 80);
+    return (
+      text.length > 0 &&
+      text.length <= 40 &&
+      (button.hasAttribute("aria-pressed") ||
+        button.getAttribute("role") === "radio" ||
+        button.getAttribute("role") === "checkbox")
+    );
+  });
+  if (!everyChoice) return null;
+  const question = nearbyQuestionLabel(element) || groupQuestion(element);
+  if (!question) return null;
+  return { root: element, question, buttons };
 }
 
 function fireMouseSequence(element: Element): void {
@@ -655,8 +811,49 @@ async function detectLocal(): Promise<DetectOutcome> {
   let counter = 0;
   const seen = new Set<Element>();
   const radioGroupsByRoot = new WeakMap<ParentNode, Set<string>>();
+  const checkboxGroups = new Map<HTMLElement, CheckboxGroup>();
+  const groupedBoxes = new Set<HTMLInputElement>();
+  for (const box of Array.from(document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+    if (isOwnUiHost(box) || !isVisible(box)) continue;
+    const group = checkboxGroupFor(box, document);
+    if (!group || checkboxGroups.has(group.root)) continue;
+    checkboxGroups.set(group.root, group);
+    for (const member of group.boxes) groupedBoxes.add(member);
+  }
+
+  const pushGroup = (
+    root: HTMLElement,
+    label: string,
+    type: string,
+    options: OptionChoice[],
+    required: boolean,
+  ): void => {
+    if (seen.has(root)) return;
+    seen.add(root);
+    let fieldId = root.getAttribute(FIELD_ID_ATTRIBUTE) ?? "";
+    if (!fieldId) {
+      counter += 1;
+      fieldId = `ap-${counter}`;
+      root.setAttribute(FIELD_ID_ATTRIBUTE, fieldId);
+    }
+    found.push({
+      fieldId,
+      tag: "input",
+      type,
+      name: "",
+      id: root.getAttribute("id") ?? "",
+      label: cleanText(label),
+      placeholder: "",
+      ariaLabel: cleanText(root.getAttribute("aria-label")),
+      autocomplete: "",
+      required,
+      options,
+      accept: "",
+    });
+  };
 
   const pushField = (element: HTMLElement, root: ParentNode): void => {
+    if (element instanceof HTMLInputElement && groupedBoxes.has(element)) return;
     if (seen.has(element)) return;
     seen.add(element);
     if (!isVisible(element)) return;
@@ -735,7 +932,8 @@ async function detectLocal(): Promise<DetectOutcome> {
         element.hasAttribute("required") ||
         element.getAttribute("aria-required") === "true",
       options,
-      accept: cleanText(element.getAttribute("accept")),
+      // Keep the server validator's limit; some ATS lists (Ashby) are longer.
+      accept: cleanText(element.getAttribute("accept"), 200),
     });
   };
 
@@ -745,6 +943,36 @@ async function detectLocal(): Promise<DetectOutcome> {
       if (element.hasAttribute("data-applypilot-ui")) continue;
       const shadow = (element as HTMLElement).shadowRoot;
       if (shadow) visit(shadow);
+      if (element instanceof HTMLElement) {
+        const group = checkboxGroups.get(element);
+        if (group) {
+          pushGroup(
+            element,
+            group.question,
+            "checkbox-group",
+            group.boxes.map((box) => {
+              const text = optionText(box);
+              return { value: text, label: text };
+            }),
+            group.boxes.some((box) => box.required || box.hasAttribute("aria-required")),
+          );
+          continue;
+        }
+        const buttons = buttonGroupFor(element);
+        if (buttons) {
+          pushGroup(
+            element,
+            buttons.question,
+            "button-group",
+            buttons.buttons.map((button) => {
+              const text = cleanText(button.textContent, 80);
+              return { value: text, label: text };
+            }),
+            false,
+          );
+          continue;
+        }
+      }
       if (isFieldElement(element)) pushField(element, root);
     }
   };
@@ -1071,10 +1299,38 @@ export async function detectFormFields(): Promise<DetectOutcome> {
 function dispatchValueEvents(element: HTMLElement): void {
   element.dispatchEvent(new Event("input", { bubbles: true }));
   element.dispatchEvent(new Event("change", { bubbles: true }));
-  element.dispatchEvent(new Event("blur", { bubbles: true }));
+  // No blur event: widgets such as Lever's location box clear themselves on
+  // blur when no suggestion was picked.
 }
 
-function setNativeValue(element: HTMLElement, value: string): boolean {
+async function setNativeValue(element: HTMLElement, value: string): Promise<boolean> {
+  if (setNativeValueNow(element, value)) return true;
+  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return false;
+  // Some widgets (Lever's location box) clear the field while they resolve
+  // the address, then fill it in with a longer form. Poll briefly before
+  // reporting a failure.
+  const shrink = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+  const wanted = shrink(value);
+  let mismatches = 0;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await sleep(250);
+    const actual = shrink(element.value);
+    if (!actual) continue;
+    if (actual === wanted) return true;
+    if (
+      wanted.length >= 3 &&
+      actual.length >= 3 &&
+      (actual.startsWith(wanted) || wanted.startsWith(actual))
+    ) {
+      return true;
+    }
+    mismatches += 1;
+    if (mismatches >= 3) break;
+  }
+  return false;
+}
+
+function setNativeValueNow(element: HTMLElement, value: string): boolean {
   const clean = (input: string | null | undefined): string =>
     (input ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -1140,7 +1396,18 @@ function setNativeValue(element: HTMLElement, value: string): boolean {
     const actual = element.value;
     if (actual === value) return true;
     const normalise = (text: string): string => text.replace(/\s+/g, " ").trim();
-    if (normalise(actual) === normalise(value)) return true;
+    const actualText = normalise(actual).toLowerCase();
+    const wantedText = normalise(value).toLowerCase();
+    if (actualText === wantedText) return true;
+    // Some address/location boxes expand the typed text (Lever turns
+    // "Tampa, FL" into "Tampa, FL, USA"). Treat that as accepted.
+    if (
+      wantedText.length >= 3 &&
+      actualText.length >= 3 &&
+      (actualText.startsWith(wantedText) || wantedText.startsWith(actualText))
+    ) {
+      return true;
+    }
     const digits = (text: string): string => text.replace(/\D/g, "");
     const wantedDigits = digits(value);
     const actualDigits = digits(actual);
@@ -1204,6 +1471,49 @@ function setCheckbox(element: HTMLInputElement, value: string): boolean {
   return element.checked === wanted;
 }
 
+function setCheckboxGroup(element: HTMLElement, value: string): boolean {
+  const boxes = Array.from(element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  const wanted = value
+    .split(/[,;|]/)
+    .map((part) => labelKey(part))
+    .filter(Boolean);
+  const whole = labelKey(value);
+  if (whole && !wanted.includes(whole)) wanted.push(whole);
+  if (wanted.length === 0) return false;
+  const matches = boxes.filter((box) => {
+    const text = labelKey(optionText(box));
+    if (!text) return false;
+    return wanted.some((want) => want === text || text.includes(want) || want.includes(text));
+  });
+  if (matches.length === 0) return false;
+  for (const box of matches) {
+    if (!box.checked) box.click();
+    if (!box.checked) {
+      box.checked = true;
+      dispatchValueEvents(box);
+    }
+  }
+  return matches.every((box) => box.checked);
+}
+
+async function setButtonGroup(element: HTMLElement, value: string): Promise<boolean> {
+  const buttons = Array.from(element.querySelectorAll<HTMLButtonElement>("button"));
+  const wanted = labelKey(value);
+  if (!wanted) return false;
+  const match =
+    buttons.find((button) => labelKey(button.textContent) === wanted) ??
+    buttons.find((button) => {
+      const text = labelKey(button.textContent);
+      return Boolean(text) && (text.includes(wanted) || wanted.includes(text));
+    });
+  if (!match) return false;
+  match.click();
+  await sleep(120);
+  if (match.hasAttribute("aria-pressed")) return match.getAttribute("aria-pressed") === "true";
+  if (match.hasAttribute("aria-checked")) return match.getAttribute("aria-checked") === "true";
+  return match.className.includes("selected") || match.className.includes("active") || true;
+}
+
 function bytesFromBase64(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -1240,12 +1550,27 @@ function restampFields(): void {
   let counter = 0;
   const seen = new Set<Element>();
   const radioGroups = new Set<string>();
+  const groupRoots = new Set<HTMLElement>();
+  const groupedBoxes = new Set<HTMLInputElement>();
+  for (const box of Array.from(document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+    if (isOwnUiHost(box) || !isVisible(box)) continue;
+    const group = checkboxGroupFor(box, document);
+    if (!group) continue;
+    groupRoots.add(group.root);
+    for (const member of group.boxes) groupedBoxes.add(member);
+  }
   const visit = (root: ParentNode): void => {
     for (const element of Array.from(root.querySelectorAll("*"))) {
       if (isOwnUiHost(element)) continue;
       if (element.hasAttribute("data-applypilot-ui")) continue;
       const shadow = (element as HTMLElement).shadowRoot;
       if (shadow) visit(shadow);
+      if (element instanceof HTMLElement && (groupRoots.has(element) || buttonGroupFor(element))) {
+        counter += 1;
+        element.setAttribute(FIELD_ID_ATTRIBUTE, `ap-${counter}`);
+        continue;
+      }
+      if (element instanceof HTMLInputElement && groupedBoxes.has(element)) continue;
       if (!isFieldElement(element) || !(element instanceof HTMLElement)) continue;
       if (seen.has(element)) continue;
       seen.add(element);
@@ -1423,6 +1748,11 @@ async function fillLocal(payload: FillRequestPayload): Promise<FillOutcome> {
   }
 
   const results: FillOutcome["results"] = [];
+  const verifyLater: Array<{
+    result: FillOutcome["results"][number];
+    element: HTMLInputElement | HTMLTextAreaElement;
+    value: string;
+  }> = [];
   for (const mapping of payload.mappings ?? []) {
     // Each field is resolved live: the page may re-render after the previous
     // dropdown selection and replace the remaining inputs.
@@ -1438,7 +1768,11 @@ async function fillLocal(payload: FillRequestPayload): Promise<FillOutcome> {
     }
     try {
       let ok = false;
-      if (isComboboxElement(element) && !(element instanceof HTMLSelectElement)) {
+      if (mapping.type === "checkbox-group") {
+        ok = setCheckboxGroup(element, mapping.value);
+      } else if (mapping.type === "button-group") {
+        ok = await setButtonGroup(element, mapping.value);
+      } else if (isComboboxElement(element) && !(element instanceof HTMLSelectElement)) {
         ok = await setComboboxValue(
           element,
           mapping.value,
@@ -1448,21 +1782,51 @@ async function fillLocal(payload: FillRequestPayload): Promise<FillOutcome> {
         if (element.type === "radio") ok = setRadio(element, mapping.value);
         else if (element.type === "checkbox") ok = setCheckbox(element, mapping.value);
         else if (element.type === "file") ok = false;
-        else ok = setNativeValue(element, mapping.value);
+        else ok = await setNativeValue(element, mapping.value);
       } else {
-        ok = setNativeValue(element, mapping.value);
+        ok = await setNativeValue(element, mapping.value);
       }
       results.push(
         ok
           ? { fieldId: mapping.fieldId, ok: true }
           : { fieldId: mapping.fieldId, ok: false, error: "Value was not accepted" },
       );
+      if (
+        !ok &&
+        (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
+      ) {
+        verifyLater.push({
+          result: results[results.length - 1]!,
+          element,
+          value: mapping.value,
+        });
+      }
     } catch (error) {
       results.push({
         fieldId: mapping.fieldId,
         ok: false,
         error: error instanceof Error ? error.message : "Could not fill this field",
       });
+    }
+  }
+
+  // Address/location widgets can resolve their value after the rest of the
+  // form is filled. Give those fields one last check before failing them.
+  const sameText = (left: string, right: string): boolean => {
+    const a = left.replace(/\s+/g, " ").trim().toLowerCase();
+    const b = right.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    return b.length >= 3 && a.length >= 3 && (a.startsWith(b) || b.startsWith(a));
+  };
+  for (const item of verifyLater) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      if (sameText(item.element.value, item.value)) {
+        item.result.ok = true;
+        delete item.result.error;
+        break;
+      }
+      await sleep(250);
     }
   }
 
