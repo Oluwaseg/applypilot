@@ -7,7 +7,7 @@ import type {
   ResumeProfile as ResumeProfileRow,
 } from "@prisma/client";
 import type { DocumentDto, ScanResultDto } from "@applypilot/shared-types";
-import type { ResumeProfile } from "@applypilot/validators";
+import { ResumeProfileSchema, type ResumeProfile } from "@applypilot/validators";
 import JSZip from "jszip";
 import { prisma } from "../../db/prisma.js";
 import { assertDirectory } from "../../lib/directory.js";
@@ -649,7 +649,6 @@ export async function tailorDocument(
     }
   }
 
-  const { ResumeProfileSchema } = await import("@applypilot/validators");
   let validatedProfile: ResumeProfile;
   try {
     validatedProfile = ResumeProfileSchema.parse(tailoredProfile);
