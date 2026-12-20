@@ -91,6 +91,30 @@ function buildUserPrompt(fields: FormFieldInput[], context: DraftContext): strin
     .join("\n");
 }
 
+/** Reads the JSON object from a reply, allowing code fences or a short
+ *  preamble around it. */
+function extractJson(content: string): unknown {
+  const trimmed = content
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // Fall through to the outermost object in the text.
+  }
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    } catch {
+      // Fall through to the error below.
+    }
+  }
+  throw new Error("AI response was not valid JSON");
+}
+
 async function callOnce(
   fields: FormFieldInput[],
   context: DraftContext,
@@ -108,7 +132,12 @@ async function callOnce(
       body: JSON.stringify({
         model: env.aiModel,
         temperature: 0,
-        response_format: { type: "json_object" },
+        // Routed reasoning models count thinking tokens against this budget.
+        // Without it some routers cut the reply off before any JSON appears.
+        max_tokens: 3000,
+        // No response_format: some free router models (llama-3.3-70b) return
+        // broken JSON when json_object mode is requested, and plain prompt
+        // instructions already make them answer with JSON.
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildUserPrompt(fields, context) },
@@ -134,7 +163,7 @@ async function callOnce(
       );
     }
 
-    const parsed = ResponseSchema.safeParse(JSON.parse(content));
+    const parsed = ResponseSchema.safeParse(extractJson(content));
     if (!parsed.success) throw new Error("AI response did not match the field schema");
 
     const allowed = new Set(fields.map((field) => field.fieldId));
@@ -162,19 +191,22 @@ export async function interpretAmbiguousFields(
 ): Promise<AiFieldGuess[]> {
   if (fields.length === 0) return [];
   let lastError: unknown = null;
-  // Some routed models return only reasoning text (no answer). Retry once when
-  // two attempts still fit under the extension's 45s plan request timeout.
-  const attempts = env.aiTimeoutMs <= 22000 ? 2 : 1;
+  // Routed models sometimes return only reasoning text, bad JSON or a 5xx.
+  // Allow a third fast retry, but keep the total under the extension's 45s
+  // plan request timeout (two full 20s timeouts already take 40s).
+  const attempts = env.aiTimeoutMs <= 22000 ? 3 : 1;
+  const startedAt = Date.now();
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0 && Date.now() - startedAt > 34000) break;
     try {
       return await callOnce(fields, context);
     } catch (error) {
       lastError = error;
-      const timedOut = error instanceof Error && error.name === "AbortError";
-      const emptyAnswer = error instanceof Error && /no answer|empty response/i.test(error.message);
-      // A timeout or a reasoning-only answer may succeed on another provider;
-      // only give up after the bounded attempts.
-      if (!timedOut && !emptyAnswer) break;
+      const message = error instanceof Error ? error.message : "";
+      // Retry timeouts, empty/reasoning-only replies, malformed JSON and
+      // provider-side 5xx errors: the router picks a provider per attempt.
+      // A 4xx (bad key, bad model) will not improve by retrying.
+      if (/AI router returned 4\d\d/.test(message)) break;
     }
   }
   throw lastError instanceof Error ? lastError : new Error("AI request failed");

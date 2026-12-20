@@ -279,7 +279,7 @@ export function planAutofill(
   return authed<AutofillPlanDto>("/autofill/plan", {
     method: "POST",
     body: JSON.stringify(input),
-    // Must exceed the server's AI budget (up to two 20s attempts): the server
+    // Must exceed the server's AI budget (up to 40s of attempts): the server
     // degrades to rules/unresolved fields after that, and we need to stay
     // connected long enough to receive its fallback response.
     timeoutMs: 45000,

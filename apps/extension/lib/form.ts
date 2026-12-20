@@ -166,9 +166,28 @@ function isComboboxElement(element: Element): boolean {
   if (role === "combobox") return true;
   const popup = (element.getAttribute("aria-haspopup") ?? "").toLowerCase();
   if (popup === "listbox" && (element instanceof HTMLInputElement || element instanceof HTMLElement)) {
+    // Button-style menus in the page header (language, currency) are not
+    // application fields. Real inputs are never excluded this way.
+    if (
+      !(element instanceof HTMLInputElement) &&
+      element.closest(
+        'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [data-automation-id="header"]',
+      )
+    ) {
+      return false;
+    }
     return true;
   }
   return element instanceof HTMLInputElement && element.classList.contains("select__input");
+}
+
+/** Button-style dropdown triggers (Workday and similar) open on click on
+ *  the button itself, not on its wrapper. */
+function isButtonCombobox(element: HTMLElement): boolean {
+  return (
+    element instanceof HTMLButtonElement ||
+    (element.getAttribute("role") ?? "").toLowerCase() === "combobox"
+  );
 }
 
 function isMultiCombobox(element: Element): boolean {
@@ -290,9 +309,18 @@ function labelFor(element: HTMLElement, root: ParentNode): string {
     if (wrapped) return wrapped;
   }
 
+  // File dropzones (Workday) hide the real input and put the name in a
+  // heading above it. Prefer that heading over "Drop file here" text.
+  if (element instanceof HTMLInputElement && element.type === "file") {
+    const heading = uploadHeadingLabel(element);
+    if (heading) return heading;
+  }
+
   const previous = element.previousElementSibling;
   const adjacent = cleanText(previous?.textContent);
-  if (adjacent) return adjacent;
+  if (adjacent && !(element instanceof HTMLInputElement && element.type === "file" && /drop|select file|choose file|browse/i.test(adjacent))) {
+    return adjacent;
+  }
 
   // Some React forms (Ashby included) render the question in a label next to
   // the input without a for/id link. Use it before falling back to a placeholder
@@ -558,7 +586,11 @@ async function openCombobox(element: HTMLElement): Promise<void> {
     await sleep(100);
   }
   if ((element.getAttribute("aria-expanded") ?? "") !== "true") {
-    const control = (element.closest(".select__control") ?? element.parentElement) as HTMLElement | null;
+    const control = isButtonCombobox(element)
+      ? element
+      : ((element.closest(".select__control") ?? element.parentElement) as HTMLElement | null);
+    // A button trigger was already clicked above as `target`; clicking it
+    // twice would open and then close the list.
     if (control && control !== target) {
       fireMouseSequence(control);
       await sleep(120);
@@ -583,8 +615,10 @@ async function closeCombobox(element: HTMLElement): Promise<void> {
   );
   await sleep(40);
   if ((element.getAttribute("aria-expanded") ?? "") === "true") {
-    const control = (element.closest(".select__control") ?? element.parentElement) as HTMLElement | null;
-    if (control && control !== target) fireMouseSequence(control);
+    const control = isButtonCombobox(element)
+      ? element
+      : ((element.closest(".select__control") ?? element.parentElement) as HTMLElement | null);
+    if (control) fireMouseSequence(control);
     await sleep(50);
   }
 }
@@ -618,8 +652,9 @@ function readOptionChoices(element: HTMLElement): OptionChoice[] {
     const label = cleanText(option.textContent, 300);
     if (!label || seen.has(label.toLowerCase())) continue;
     seen.add(label.toLowerCase());
-    const value = cleanText(option.getAttribute("data-value"), 300) || label;
-    choices.push({ value, label });
+    // Some widgets (Workday) store an opaque id in data-value; the label is
+    // what a person picks and what the planner and fill can resolve later.
+    choices.push({ value: label, label });
   }
   return choices;
 }
@@ -779,8 +814,6 @@ async function setComboboxValue(
   const hadSelection =
     Boolean(shell.querySelector(".select__single-value, .select__multi-value")) ||
     Boolean(input instanceof HTMLInputElement && input.value.trim());
-  await openCombobox(element);
-
   const trimmed = cleanText(value);
   const queries: string[] = [];
   if (trimmed) queries.push(trimmed);
@@ -789,11 +822,20 @@ async function setComboboxValue(
     if (first && first !== trimmed) queries.unshift(first);
   }
 
+  // Location/company lookups fetch options over the network and can time out
+  // once; retry the search before giving up.
   let match: { option: OptionChoice; score: number } | null = null;
-  for (const [index, query] of queries.entries()) {
-    if (input instanceof HTMLInputElement) typeIntoComboboxInput(element, query);
-    match = await waitForComboboxMatch(element, trimmed, index === 0 ? 5000 : 3000);
-    if (match && match.score >= 60) break;
+  for (let round = 0; round < 2 && !match; round += 1) {
+    if (round > 0) {
+      await closeCombobox(element);
+      await sleep(250);
+    }
+    await openCombobox(element);
+    for (const [index, query] of queries.entries()) {
+      if (input instanceof HTMLInputElement) typeIntoComboboxInput(element, query);
+      match = await waitForComboboxMatch(element, trimmed, index === 0 ? (round === 0 ? 5000 : 3000) : 3000);
+      if (match && match.score >= 60) break;
+    }
   }
 
   if (!match) {
@@ -817,22 +859,41 @@ async function setComboboxValue(
   }
 
   fireMouseSequence(optionElement);
-  await sleep(180);
+  await sleep(120);
 
-  const expanded = (element.getAttribute("aria-expanded") ?? "") === "true";
-  const afterSelection = selectedTextForCombobox(element);
-  const inputValue = input instanceof HTMLInputElement ? cleanText(input.value) : "";
-  const selectedMatches =
-    canonicalPhrase(afterSelection).includes(canonicalPhrase(targetLabel)) ||
-    canonicalPhrase(targetLabel).includes(canonicalPhrase(afterSelection)) ||
-    canonicalPhrase(inputValue) === canonicalPhrase(targetLabel) ||
-    Boolean(shell.querySelector(".select__single-value, .select__multi-value"));
-  const hasSomething = Boolean(afterSelection) || Boolean(inputValue) || Boolean(shell.querySelector(".select__single-value, .select__multi-value"));
+  // Button-style comboboxes (Workday) show the choice as their own text and
+  // can keep the list open for a moment after the click. Give them time to
+  // settle before judging the result.
+  const buttonLike =
+    element instanceof HTMLButtonElement || element.getAttribute("role") === "combobox";
+  const readState = () => {
+    const buttonText = buttonLike ? cleanText(element.textContent, 300) : "";
+    const afterSelection = selectedTextForCombobox(element) || buttonText;
+    const inputValue = input instanceof HTMLInputElement ? cleanText(input.value) : "";
+    const selectedMatches =
+      canonicalPhrase(afterSelection).includes(canonicalPhrase(targetLabel)) ||
+      canonicalPhrase(targetLabel).includes(canonicalPhrase(afterSelection)) ||
+      canonicalPhrase(inputValue) === canonicalPhrase(targetLabel) ||
+      Boolean(shell.querySelector(".select__single-value, .select__multi-value"));
+    const hasSomething =
+      Boolean(afterSelection) ||
+      Boolean(inputValue) ||
+      Boolean(shell.querySelector(".select__single-value, .select__multi-value"));
+    const expanded = (element.getAttribute("aria-expanded") ?? "") === "true";
+    return { expanded, selectedMatches, hasSomething };
+  };
+  let state = readState();
+  for (let attempt = 0; attempt < 10 && (state.expanded || !state.hasSomething); attempt += 1) {
+    await sleep(150);
+    state = readState();
+  }
   const ok = multiple
-    ? hasSomething && (selectedMatches || selectedTextForCombobox(element).length > 0)
-    : hasSomething && !expanded && (selectedMatches || hadSelection || Boolean(shell.querySelector(".select__single-value")));
+    ? state.hasSomething && (state.selectedMatches || selectedTextForCombobox(element).length > 0)
+    : state.hasSomething &&
+      !state.expanded &&
+      (state.selectedMatches || hadSelection || Boolean(shell.querySelector(".select__single-value")));
 
-  if (expanded) await closeCombobox(element);
+  if (state.expanded) await closeCombobox(element);
   return ok;
 }
 
@@ -980,7 +1041,14 @@ async function detectLocal(): Promise<DetectOutcome> {
     if (element instanceof HTMLInputElement && groupedBoxes.has(element)) return;
     if (seen.has(element)) return;
     seen.add(element);
-    if (!isVisible(element)) return;
+    const hiddenFile =
+      element instanceof HTMLInputElement &&
+      element.type === "file" &&
+      !element.disabled &&
+      !element.hidden &&
+      element.getAttribute("aria-hidden") !== "true" &&
+      Boolean(element.parentElement && element.parentElement.getClientRects().length > 0);
+    if (!isVisible(element) && !hiddenFile) return;
     const combobox = isComboboxElement(element);
     if (
       element instanceof HTMLInputElement ||

@@ -64,6 +64,8 @@ function isManualFactField(field: FormFieldInput): boolean {
   return (
     /(salary|compensation|pay expectation|desired (pay|salary)|hourly rate|expected pay)/i.test(text) ||
     /(gender|race|ethnic|hispanic|latino|veteran|disability|pronoun|sexual orientation)/i.test(text) ||
+    /\b(age|date of birth|birth date|dob)\b/i.test(text) ||
+    /((communities|community)\b.{0,40}\bbelong|self[- ]identif|affinity group|employee resource group|demographic)/i.test(text) ||
     /(criminal|felony|convicted|background check|security clearance)/i.test(text) ||
     /(falsification|affirm all|accurate and complete)/i.test(text) ||
     /(^|\b)i (am|understand|confirm|certify|affirm|acknowledge|agree)\b/i.test(text)
