@@ -1522,7 +1522,33 @@ async function setNativeValue(element: HTMLElement, value: string): Promise<bool
   return false;
 }
 
+function normalizeInputValue(element: HTMLElement, value: string): string {
+  if (!(element instanceof HTMLInputElement)) return value;
+  const wanted = (value ?? "").trim();
+  if (element.type === "date" || element.type === "month" || element.type === "week") {
+    const match = wanted.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (match && match[1] && match[2] && match[3]) {
+      return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+    }
+    const parsed = Date.parse(wanted);
+    if (!Number.isNaN(parsed)) {
+      const date = new Date(parsed);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    }
+    return wanted;
+  }
+  if (element.type === "number" || element.type === "range") {
+    const numeric = wanted.replace(/[^0-9.+-]/g, "");
+    return numeric || wanted;
+  }
+  if (element.type === "email") {
+    return wanted;
+  }
+  return wanted;
+}
+
 function setNativeValueNow(element: HTMLElement, value: string): boolean {
+  value = normalizeInputValue(element, value);
   const clean = (input: string | null | undefined): string =>
     (input ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
