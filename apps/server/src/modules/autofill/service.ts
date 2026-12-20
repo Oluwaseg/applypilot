@@ -415,6 +415,7 @@ export async function planAutofill(
           source: "rules",
           requiresReview: false,
           matchedField: savedAnswer.matchedField,
+          confidence: 1,
         },
       });
       continue;
@@ -438,6 +439,7 @@ export async function planAutofill(
             source: "template",
             requiresReview: false,
             matchedField: "answerTemplate",
+            confidence: template.score / 3,
           },
         });
         continue;

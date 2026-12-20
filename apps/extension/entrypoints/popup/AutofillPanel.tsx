@@ -389,6 +389,8 @@ function AutofillCard({ jobId }: { jobId: string }) {
                             <span className="autofill-label">{field.label}</span>
                             <span className={`source-tag ${field.source}`}>
                               {SOURCE_LABEL[field.source]}
+                              {field.confidence !== undefined &&
+                                ` · ${Math.round(field.confidence * 100)}%`}
                             </span>
                           </div>
                           <span className="autofill-value">

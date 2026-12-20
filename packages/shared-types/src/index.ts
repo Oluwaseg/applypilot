@@ -259,6 +259,7 @@ export interface AutofillFieldPlanDto {
   source: AutofillSource;
   requiresReview: boolean;
   matchedField?: string;
+  confidence?: number;
 }
 
 export interface AutofillUnresolvedDto {
