@@ -330,6 +330,7 @@ export default function AssistantApp() {
   const [tab, setTab] = useState<"fill" | "needs">("fill");
   const [showAll, setShowAll] = useState(false);
   const [showAllUnresolved, setShowAllUnresolved] = useState(false);
+  const [tailorResult, setTailorResult] = useState<TailorResumeResponseDto | null>(null);
 
   // Status + last captured job tracking.
   useEffect(() => {
@@ -396,6 +397,7 @@ export default function AssistantApp() {
     setShowAll(false);
     setShowAllUnresolved(false);
     setTab("fill");
+    setTailorResult(null);
     void Promise.all([
       send<RequestResult<JobDto>>({ type: MESSAGES.jobGet, jobId }),
       send<RequestResult<{ run: MatchRunDto | null }>>({ type: MESSAGES.jobMatchGet, jobId }),
@@ -422,12 +424,14 @@ export default function AssistantApp() {
     setShowAll(false);
     setShowAllUnresolved(false);
     setTab("fill");
+    setTailorResult(null);
   }, []);
 
   async function rank() {
     if (!jobId) return;
     setBusy("match");
     setError(null);
+    setTailorResult(null);
     try {
       const response = await send<RequestResult<MatchRunDto>>({ type: MESSAGES.jobMatch, jobId });
       if (!response.ok || !response.data) {
@@ -446,6 +450,7 @@ export default function AssistantApp() {
     if (!jobId) return;
     setBusy("choose");
     setError(null);
+    setTailorResult(null);
     try {
       const response = await send<RequestResult<MatchRunDto>>({
         type: MESSAGES.jobSelect,
@@ -480,7 +485,21 @@ export default function AssistantApp() {
         setError(response.error ?? "Could not tailor this resume.");
         return;
       }
-      const tailoredId = response.data.document.id;
+      setTailorResult(response.data);
+      setNotice("Tailored resume ready for review.");
+    } catch (caught) {
+      setError(describeError(caught, "Could not tailor this resume."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function applyTailored() {
+    if (!jobId || !tailorResult) return;
+    setBusy("tailor");
+    setError(null);
+    try {
+      const tailoredId = tailorResult.document.id;
       const matchResponse = await send<RequestResult<MatchRunDto>>({
         type: MESSAGES.jobMatch,
         jobId,
@@ -495,10 +514,15 @@ export default function AssistantApp() {
       resetPlan();
       setNotice("Tailored resume created and selected.");
     } catch (caught) {
-      setError(describeError(caught, "Could not tailor this resume."));
+      setError(describeError(caught, "Could not use the tailored resume."));
     } finally {
       setBusy(null);
     }
+  }
+
+  function discardTailored() {
+    setTailorResult(null);
+    setNotice("Kept your original resume.");
   }
 
   async function scan() {
@@ -902,7 +926,56 @@ export default function AssistantApp() {
               </div>
             )}
 
-            {selected && !plan && (
+            {tailorResult && (
+              <section className="ap-card ap-resume">
+                <div className="ap-resume-head">
+                  <span className="ap-label">Tailored resume</span>
+                  <span className="ap-band strong">Review</span>
+                </div>
+                <p className="ap-hint">{tailorResult.document.baseName}</p>
+                {tailorResult.diff.summary && (
+                  <div>
+                    <strong>Summary</strong>
+                    <p className="ap-hint">Before: {tailorResult.diff.summary.before}</p>
+                    <p className="ap-hint">After: {tailorResult.diff.summary.after}</p>
+                  </div>
+                )}
+                {tailorResult.diff.bullets.map((item) => (
+                  <div key={item.experienceIndex}>
+                    <strong>
+                      {item.title} — {item.company}
+                    </strong>
+                    {item.before.length > 0 && (
+                      <p className="ap-hint">Before: {item.before.join(" ")}</p>
+                    )}
+                    <p className="ap-hint">After: {item.after.join(" ")}</p>
+                  </div>
+                ))}
+                {tailorResult.diff.skillsReordered && (
+                  <p className="ap-hint">Skills were reordered for this job.</p>
+                )}
+                <div className="ap-actions-row">
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn-primary ap-grow"
+                    onClick={() => void applyTailored()}
+                    disabled={busy !== null}
+                  >
+                    {busy === "tailor" ? "Applying…" : "Use tailored resume"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn-secondary"
+                    onClick={discardTailored}
+                    disabled={busy !== null}
+                  >
+                    Keep original
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {selected && !plan && !tailorResult && (
               <button
                 type="button"
                 className="ap-btn ap-btn-secondary ap-scan-btn"
