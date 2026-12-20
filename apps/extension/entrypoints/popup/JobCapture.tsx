@@ -92,8 +92,15 @@ export default function JobCapture() {
 
     setDraft(draftFromSnapshot(response.snapshot));
     setExtracted(true);
-    if (!response.snapshot.title.trim() || !response.snapshot.company.trim()) {
+    const hasDetails =
+      Boolean(response.snapshot.title.trim()) && Boolean(response.snapshot.company.trim());
+    const hasDescription = response.snapshot.descriptionText.trim().length >= 100;
+    if (!hasDetails) {
       setError("Some details could not be read. Fill them in before saving.");
+    } else if (!hasDescription) {
+      setNotice(
+        "The page had little text. Paste the posting text before saving for better matching.",
+      );
     } else {
       setNotice("Check the details, then save.");
     }

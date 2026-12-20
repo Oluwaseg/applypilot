@@ -296,7 +296,7 @@ export function extractJobSnapshot(): JobSnapshotInput {
   const jobLocation = pick(ghLocation, ldLocation, metaLocation, domLocation);
   // The adapter's own description container wins when present; otherwise the
   // richest generic source is used.
-  const descriptionText = ghDescription
+  let descriptionText = ghDescription
     ? ghDescription
     : pickDescription(
         ...[ldDescription, domDescription, metaDescription]
@@ -304,6 +304,25 @@ export function extractJobSnapshot(): JobSnapshotInput {
           .sort((left, right) => right.length - left.length),
         htmlToText(document.body.innerHTML),
       );
+
+  // Some postings render their text inside a same-origin iframe. Read it when
+  // the main document has little useful text.
+  if (descriptionText.trim().length < 100) {
+    let iframeText = "";
+    for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+      try {
+        const doc = frame.contentDocument || frame.contentWindow?.document;
+        if (!doc?.body) continue;
+        const text = htmlToText(doc.body.innerHTML);
+        if (text.length > iframeText.length) iframeText = text;
+      } catch {
+        // Cross-origin frames cannot be read; leave them for manual entry.
+      }
+    }
+    if (iframeText.trim().length > descriptionText.trim().length) {
+      descriptionText = iframeText;
+    }
+  }
 
   return {
     url: pageUrl,
