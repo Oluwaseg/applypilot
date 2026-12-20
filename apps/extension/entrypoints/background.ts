@@ -23,6 +23,7 @@ import {
   setFolder,
   splitDocument,
   tailorDocument,
+  exportDocumentPdf,
   updateDocumentOverride,
   getApplication,
   saveApplication,
@@ -437,6 +438,15 @@ export default defineBackground(() => {
         return false;
       }
       return reply(saveApplication(jobId, input as Record<string, unknown>), sendResponse);
+    }
+
+    if (type === MESSAGES.documentExportPdf) {
+      const documentId = payload.documentId;
+      if (typeof documentId !== "string" || documentId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Document id is required" });
+        return false;
+      }
+      return reply(exportDocumentPdf(documentId), sendResponse);
     }
 
     if (type === MESSAGES.documentTailor) {

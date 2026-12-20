@@ -3,6 +3,7 @@ import { APP_NAME, MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
 import type {
   ApplicationDto,
   AutofillPlanDto,
+  DocumentDto,
   FillFormPayloadDto,
   FillFormResponseDto,
   JobDto,
@@ -332,6 +333,7 @@ export default function AssistantApp() {
   const [showAll, setShowAll] = useState(false);
   const [showAllUnresolved, setShowAllUnresolved] = useState(false);
   const [tailorResult, setTailorResult] = useState<TailorResumeResponseDto | null>(null);
+  const [pdfExported, setPdfExported] = useState(false);
   const [application, setApplication] = useState<ApplicationDto | null>(null);
 
   // Status + last captured job tracking.
@@ -482,6 +484,7 @@ export default function AssistantApp() {
     setBusy("tailor");
     setError(null);
     setNotice(null);
+    setPdfExported(false);
     try {
       const response = await send<RequestResult<TailorResumeResponseDto>>({
         type: MESSAGES.documentTailor,
@@ -529,7 +532,30 @@ export default function AssistantApp() {
 
   function discardTailored() {
     setTailorResult(null);
+    setPdfExported(false);
     setNotice("Kept your original resume.");
+  }
+
+  async function exportTailoredPdf() {
+    if (!tailorResult) return;
+    setBusy("tailor");
+    setError(null);
+    try {
+      const response = await send<RequestResult<DocumentDto>>({
+        type: MESSAGES.documentExportPdf,
+        documentId: tailorResult.document.id,
+      });
+      if (!response.ok || !response.data) {
+        setError(response.error ?? "Could not export the tailored resume to PDF.");
+        return;
+      }
+      setPdfExported(true);
+      setNotice("Tailored resume exported to PDF.");
+    } catch (caught) {
+      setError(describeError(caught, "Could not export the tailored resume to PDF."));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function saveApplicationStatus(status: string) {
@@ -1028,6 +1054,14 @@ export default function AssistantApp() {
                     disabled={busy !== null}
                   >
                     {busy === "tailor" ? "Applying…" : "Use tailored resume"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn-secondary"
+                    onClick={() => void exportTailoredPdf()}
+                    disabled={busy !== null || pdfExported}
+                  >
+                    {pdfExported ? "PDF ready" : busy === "tailor" ? "Exporting…" : "Export PDF"}
                   </button>
                   <button
                     type="button"

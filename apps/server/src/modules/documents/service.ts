@@ -12,6 +12,7 @@ import JSZip from "jszip";
 import { prisma } from "../../db/prisma.js";
 import { assertDirectory } from "../../lib/directory.js";
 import { ApiError, badRequest, notFound } from "../../lib/errors.js";
+import { convertDocxToPdf } from "../../lib/pdf.js";
 import { extractText, extractPdfLinks, normalizeForComparison, textSimilarity, type FileFormat } from "./extract.js";
 import { PARSER_VERSION, parseResume } from "./parse.js";
 import { scanFolder, type ScanGroup, type ScannedFile } from "./scanner.js";
@@ -593,6 +594,67 @@ async function generateDocx(profile: ResumeProfile): Promise<Buffer> {
   return Buffer.from(buffer);
 }
 
+export async function exportDocumentPdf(
+  workspaceId: string,
+  documentId: string,
+): Promise<DocumentDto> {
+  const prismaDoc = await prisma.document.findFirst({
+    where: { id: documentId, workspaceId },
+    include: docInclude,
+  });
+  if (!prismaDoc) throw notFound("Document not found");
+
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
+  if (!workspace?.rootPath) throw badRequest("No resume folder configured for this workspace");
+
+  const existingPdf = prismaDoc.versions.find((version) => version.format === "PDF");
+  if (existingPdf) return getDocumentDto(workspaceId, documentId);
+
+  const docx = prismaDoc.versions.find((version) => version.format === "DOCX");
+  if (!docx) throw badRequest("This document has no DOCX file to convert");
+
+  let pdfBuffer: Buffer;
+  try {
+    pdfBuffer = await convertDocxToPdf(docx.path);
+  } catch {
+    throw new ApiError(502, "PDF_EXPORT_FAILED", "Could not convert this resume to PDF");
+  }
+
+  let pdfPath = docx.path.replace(/\.docx$/i, ".pdf");
+  let pdfCounter = 2;
+  while (true) {
+    try {
+      await stat(pdfPath);
+      pdfPath = docx.path.replace(/\.docx$/i, `__${pdfCounter}.pdf`);
+      pdfCounter += 1;
+    } catch {
+      break;
+    }
+  }
+  await writeFile(pdfPath, pdfBuffer);
+  const pdfStat = await stat(pdfPath);
+
+  await prisma.documentVersion.create({
+    data: {
+      documentId,
+      format: "PDF",
+      path: pdfPath,
+      label: docx.label,
+      isOriginal: false,
+      generatedFromVersionId: docx.id,
+      jobId: docx.jobId,
+      mtime: BigInt(Math.floor(pdfStat.mtimeMs)),
+      size: pdfStat.size,
+    },
+  });
+  await prisma.document.update({
+    where: { id: documentId },
+    data: { pdfPath },
+  });
+
+  return getDocumentDto(workspaceId, documentId);
+}
+
 export async function tailorDocument(
   workspaceId: string,
   documentId: string,
@@ -723,13 +785,37 @@ export async function tailorDocument(
   await writeFile(filePath, buffer);
   const info = await stat(filePath);
 
+  // Best-effort PDF copy for applications that ask for PDF. A conversion
+  // failure must not lose the tailored DOCX.
+  let pdfPath: string | null = null;
+  let pdfInfo: { mtimeMs: number; size: number } | null = null;
+  try {
+    const pdfBuffer = await convertDocxToPdf(filePath);
+    pdfPath = filePath.replace(/\.docx$/i, ".pdf");
+    let pdfCounter = 2;
+    while (true) {
+      try {
+        await stat(pdfPath);
+        pdfPath = filePath.replace(/\.docx$/i, `__${pdfCounter}.pdf`);
+        pdfCounter += 1;
+      } catch {
+        break;
+      }
+    }
+    await writeFile(pdfPath, pdfBuffer);
+    const pdfStat = await stat(pdfPath);
+    pdfInfo = { mtimeMs: pdfStat.mtimeMs, size: pdfStat.size };
+  } catch {
+    pdfPath = null;
+  }
+
   const createdDoc = await prisma.document.create({
     data: {
       workspaceId,
       kind: "RESUME",
       baseName: `${prismaDoc.baseName} (tailored for ${job.company})`,
       sourcePath: filePath,
-      pdfPath: null,
+      pdfPath,
       docxPath: filePath,
       mtime: BigInt(Math.floor(info.mtimeMs)),
       size: info.size,
@@ -763,6 +849,22 @@ export async function tailorDocument(
       json: JSON.stringify(validatedProfile),
     },
   });
+
+  if (pdfPath && pdfInfo) {
+    await prisma.documentVersion.create({
+      data: {
+        documentId: createdDoc.id,
+        format: "PDF",
+        path: pdfPath,
+        label: `tailored:${job.company}`.slice(0, 80),
+        isOriginal: false,
+        generatedFromVersionId: version.id,
+        jobId: job.id,
+        mtime: BigInt(Math.floor(pdfInfo.mtimeMs)),
+        size: pdfInfo.size,
+      },
+    });
+  }
 
   const fresh = await getDocumentDto(workspaceId, createdDoc.id);
   return {

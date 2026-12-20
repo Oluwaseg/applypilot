@@ -19,6 +19,7 @@ import {
   scanWorkspace,
   splitDocument,
   tailorDocument,
+  exportDocumentPdf,
   updateOverride,
 } from "./service.js";
 
@@ -125,6 +126,14 @@ documentsRouter.post("/:id/split", async (req, res, next) => {
   try {
     const body = SplitDocumentSchema.parse(req.body ?? {});
     res.json(await splitDocument(req.workspace!.id, req.params.id, body.format));
+  } catch (error) {
+    next(error);
+  }
+});
+
+documentsRouter.post("/:id/export-pdf", async (req, res, next) => {
+  try {
+    res.json(await exportDocumentPdf(req.workspace!.id, req.params.id));
   } catch (error) {
     next(error);
   }

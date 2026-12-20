@@ -233,6 +233,13 @@ export function tailorDocument(
   });
 }
 
+export function exportDocumentPdf(documentId: string): Promise<RequestResult<DocumentDto>> {
+  return authed<DocumentDto>(`/documents/${encodeURIComponent(documentId)}/export-pdf`, {
+    method: "POST",
+    timeoutMs: 60000,
+  });
+}
+
 export function getApplication(jobId: string): Promise<RequestResult<ApplicationDto>> {
   return authed<ApplicationDto>(`/applications/job/${encodeURIComponent(jobId)}`, { method: "GET" });
 }
