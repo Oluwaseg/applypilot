@@ -73,6 +73,13 @@ function MatchRow({
         ))}
       </ul>
 
+      <p className="muted small match-components">
+        Score parts: must-have {Math.round(result.components.mustCoverage * 100)}%,
+        nice-to-have {Math.round(result.components.niceCoverage * 100)}%,
+        role {Math.round(result.components.roleAlignment * 100)}%,
+        experience {Math.round(result.components.yearsFit * 100)}%
+      </p>
+
       <button
         type="button"
         className={selected ? "ghost" : ""}
