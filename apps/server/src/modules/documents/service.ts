@@ -464,15 +464,27 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function docxParagraph(text: string, bold = false): string {
+function docxParagraph(text: string, bold = false, size = 22, spaceAfter = 80): string {
   if (!text.trim()) return "";
-  return `<w:p><w:r><w:rPr>${bold ? "<w:b/>" : ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+  return `<w:p><w:pPr><w:spacing w:after="${spaceAfter}"/></w:pPr><w:r><w:rPr>${bold ? "<w:b/>" : ""}<w:sz w:val="${size}"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function docxHeading(text: string): string {
+  if (!text.trim()) return "";
+  return `<w:p><w:pPr><w:spacing w:before="240" w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/><w:color w:val="0F766E"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function docxBullet(text: string): string {
+  if (!text.trim()) return "";
+  return `<w:p><w:pPr><w:ind w:left="720" w:hanging="360"/><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">• ${escapeXml(text)}</w:t></w:r></w:p>`;
 }
 
 function buildDocxXml(profile: ResumeProfile): string {
   const parts: string[] = [];
-  parts.push(docxParagraph(profile.identity.fullName, true));
-  if (profile.targeting.headline) parts.push(docxParagraph(profile.targeting.headline));
+  parts.push(docxParagraph(profile.identity.fullName, true, 32, 20));
+  if (profile.targeting.headline) {
+    parts.push(docxParagraph(profile.targeting.headline, false, 24, 20));
+  }
   const contact = [
     profile.identity.email,
     profile.identity.phone,
@@ -480,56 +492,58 @@ function buildDocxXml(profile: ResumeProfile): string {
     ...profile.identity.links.map((link) => link.url),
   ]
     .filter((value): value is string => Boolean(value))
-    .join(" | ");
-  if (contact) parts.push(docxParagraph(contact));
+    .join("  |  ");
+  if (contact) parts.push(docxParagraph(contact, false, 20, 160));
 
   if (profile.summary) {
-    parts.push(docxParagraph("Summary", true));
-    parts.push(docxParagraph(profile.summary));
+    parts.push(docxHeading("Summary"));
+    parts.push(docxParagraph(profile.summary, false, 22, 120));
   }
 
   if (profile.skills.length > 0) {
-    parts.push(docxParagraph("Skills", true));
+    parts.push(docxHeading("Skills"));
     for (const group of profile.skills) {
-      parts.push(docxParagraph(`${group.category}: ${group.items.join(", ")}`));
+      parts.push(docxParagraph(`${group.category}: ${group.items.join(", ")}`, false, 22, 60));
     }
   }
 
   if (profile.experience.length > 0) {
-    parts.push(docxParagraph("Experience", true));
+    parts.push(docxHeading("Experience"));
     for (const entry of profile.experience) {
       const range = `${entry.start ?? ""}${entry.start || entry.end ? " - " : ""}${entry.isCurrent ? "Present" : (entry.end ?? "")}`.trim();
-      parts.push(docxParagraph(`${entry.title} — ${entry.company}${range ? ` (${range})` : ""}`, true));
-      if (entry.location) parts.push(docxParagraph(entry.location));
+      parts.push(docxParagraph(`${entry.title} — ${entry.company}${range ? ` (${range})` : ""}`, true, 22, 20));
+      if (entry.location) parts.push(docxParagraph(entry.location, false, 20, 40));
       for (const bullet of entry.bullets) {
-        parts.push(docxParagraph(`• ${bullet}`));
+        parts.push(docxBullet(bullet));
       }
+      parts.push(docxParagraph("", false, 22, 60));
     }
   }
 
   if (profile.education.length > 0) {
-    parts.push(docxParagraph("Education", true));
+    parts.push(docxHeading("Education"));
     for (const entry of profile.education) {
-      parts.push(docxParagraph(`${entry.degree ?? ""}${entry.field ? ` in ${entry.field}` : ""}`.trim()));
-      parts.push(docxParagraph(entry.institution));
+      parts.push(docxParagraph(`${entry.degree ?? ""}${entry.field ? ` in ${entry.field}` : ""}`.trim(), true, 22, 20));
+      parts.push(docxParagraph(entry.institution, false, 22, 80));
     }
   }
 
   if (profile.certifications.length > 0) {
-    parts.push(docxParagraph("Certifications", true));
-    for (const cert of profile.certifications) parts.push(docxParagraph(`• ${cert}`));
+    parts.push(docxHeading("Certifications"));
+    for (const cert of profile.certifications) parts.push(docxBullet(cert));
+    parts.push(docxParagraph("", false, 22, 60));
   }
 
   if (profile.languages.length > 0) {
-    parts.push(docxParagraph("Languages", true));
-    parts.push(docxParagraph(profile.languages.map((item) => `${item.language}${item.level ? ` (${item.level})` : ""}`).join(", ")));
+    parts.push(docxHeading("Languages"));
+    parts.push(docxParagraph(profile.languages.map((item) => `${item.language}${item.level ? ` (${item.level})` : ""}`).join(", "), false, 22, 60));
   }
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
     ${parts.filter(Boolean).join("\n    ")}
-    <w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+    <w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>
   </w:body>
 </w:document>`;
 }
@@ -543,6 +557,7 @@ async function generateDocx(profile: ResumeProfile): Promise<Buffer> {
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 </Types>`,
   );
   zip.folder("_rels")!.file(
@@ -550,9 +565,30 @@ async function generateDocx(profile: ResumeProfile): Promise<Buffer> {
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="word/styles.xml"/>
 </Relationships>`,
   );
   zip.folder("word")!.file("document.xml", buildDocxXml(profile));
+  zip.folder("word")!.file(
+    "styles.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
+        <w:sz w:val="22"/>
+        <w:color w:val="1F2937"/>
+      </w:rPr>
+    </w:rPrDefault>
+    <w:pPrDefault>
+      <w:pPr>
+        <w:spacing w:after="80" w:line="259" w:lineRule="auto"/>
+      </w:pPr>
+    </w:pPrDefault>
+  </w:docDefaults>
+</w:styles>`,
+  );
   const buffer = await zip.generateAsync({ type: "nodebuffer" });
   return Buffer.from(buffer);
 }
