@@ -4,6 +4,7 @@ export * from "./resume.js";
 export * from "./job.js";
 export * from "./requirements.js";
 export * from "./autofill.js";
+export * from "./application.js";
 
 export const RegisterWorkspaceSchema = z.object({
   name: z

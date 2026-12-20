@@ -66,6 +66,8 @@ export const MESSAGES = {
   autofillPlan: "autofill/plan",
   documentFile: "documents/file",
   documentTailor: "documents/tailor",
+  applicationGet: "applications/get",
+  applicationSave: "applications/save",
 } as const;
 
 /**

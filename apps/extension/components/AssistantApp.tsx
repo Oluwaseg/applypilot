@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { APP_NAME, MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
 import type {
+  ApplicationDto,
   AutofillPlanDto,
   FillFormPayloadDto,
   FillFormResponseDto,
@@ -331,6 +332,7 @@ export default function AssistantApp() {
   const [showAll, setShowAll] = useState(false);
   const [showAllUnresolved, setShowAllUnresolved] = useState(false);
   const [tailorResult, setTailorResult] = useState<TailorResumeResponseDto | null>(null);
+  const [application, setApplication] = useState<ApplicationDto | null>(null);
 
   // Status + last captured job tracking.
   useEffect(() => {
@@ -385,11 +387,13 @@ export default function AssistantApp() {
     if (!jobId) {
       setJob(null);
       setRun(null);
+      setApplication(null);
       return;
     }
     let alive = true;
     setJob(null);
     setRun(null);
+    setApplication(null);
     setPlan(null);
     setFillResult(null);
     setError(null);
@@ -401,11 +405,14 @@ export default function AssistantApp() {
     void Promise.all([
       send<RequestResult<JobDto>>({ type: MESSAGES.jobGet, jobId }),
       send<RequestResult<{ run: MatchRunDto | null }>>({ type: MESSAGES.jobMatchGet, jobId }),
-    ]).then(([jobRes, matchRes]) => {
+      send<RequestResult<ApplicationDto>>({ type: MESSAGES.applicationGet, jobId }),
+    ]).then(([jobRes, matchRes, appRes]) => {
       if (!alive) return;
       if (jobRes.ok && jobRes.data) setJob(jobRes.data);
       else setError(jobRes.error ?? "Could not load the last captured job.");
       if (matchRes.ok && matchRes.data) setRun(matchRes.data.run);
+      if (appRes.ok && appRes.data) setApplication(appRes.data);
+      else setApplication(null);
     }).catch((caught) => {
       if (alive) setError(describeError(caught, "Could not load the last captured job."));
     });
@@ -523,6 +530,36 @@ export default function AssistantApp() {
   function discardTailored() {
     setTailorResult(null);
     setNotice("Kept your original resume.");
+  }
+
+  async function saveApplicationStatus(status: string) {
+    if (!jobId) return;
+    setBusy("choose");
+    setError(null);
+    try {
+      const response = await send<RequestResult<ApplicationDto>>({
+        type: MESSAGES.applicationSave,
+        jobId,
+        input: {
+          status,
+          documentId: selected?.documentId ?? application?.documentId ?? null,
+          appliedAt:
+            status === "APPLIED"
+              ? new Date().toISOString()
+              : application?.appliedAt ?? null,
+        },
+      });
+      if (!response.ok || !response.data) {
+        setError(response.error ?? "Could not save the application status.");
+        return;
+      }
+      setApplication(response.data);
+      setNotice(`Application marked ${status.toLowerCase()}.`);
+    } catch (caught) {
+      setError(describeError(caught, "Could not save the application status."));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function scan() {
@@ -849,6 +886,35 @@ export default function AssistantApp() {
                     </span>
                   )}
                 </div>
+              </section>
+            )}
+
+            {jobId && job && (
+              <section className="ap-card ap-resume">
+                <div className="ap-resume-head">
+                  <span className="ap-label">Application</span>
+                  {application && <span className="ap-band">{application.status}</span>}
+                </div>
+                <select
+                  className="ap-select"
+                  value={application?.status ?? "SAVED"}
+                  onChange={(event) => void saveApplicationStatus(event.target.value)}
+                  disabled={busy !== null}
+                  aria-label="Application status"
+                >
+                  <option value="SAVED">Saved</option>
+                  <option value="APPLIED">Applied</option>
+                  <option value="INTERVIEW">Interview</option>
+                  <option value="OFFER">Offer</option>
+                  <option value="REJECTED">Rejected</option>
+                  <option value="WITHDRAWN">Withdrawn</option>
+                </select>
+                {application?.appliedAt && (
+                  <p className="ap-hint">Applied on {new Date(application.appliedAt).toLocaleDateString()}</p>
+                )}
+                {!application && (
+                  <p className="ap-hint">Choose a status to start tracking this application.</p>
+                )}
               </section>
             )}
 

@@ -93,6 +93,17 @@ export interface TailorResumeResponseDto {
   };
 }
 
+export interface ApplicationDto {
+  id: string;
+  jobId: string;
+  documentId: string | null;
+  status: string;
+  appliedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DocumentVersionDto {
   id: string;
   label: string;

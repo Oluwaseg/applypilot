@@ -22,6 +22,7 @@ model Workspace {
   jobRequirements JobRequirements[]
   jobMatchRuns JobMatchRun[]
   answerTemplates AnswerTemplate[]
+  applications Application[]
 
   @@index([archivedAt])
 }
@@ -62,6 +63,7 @@ model Document {
 
   workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   versions  DocumentVersion[]
+  applications Application[]
 
   @@unique([workspaceId, baseName])
   @@index([workspaceId, parseStatus])
@@ -116,6 +118,7 @@ model Job {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   requirements JobRequirements?
   matchRuns    JobMatchRun[]
+  applications Application[]
 
   @@index([workspaceId, fingerprint])
   @@index([workspaceId, canonicalUrl])
@@ -170,4 +173,24 @@ model AnswerTemplate {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, approved])
+}
+
+model Application {
+  id          String    @id @default(cuid())
+  workspaceId String
+  jobId       String
+  documentId  String?
+  status      String    @default("SAVED")
+  appliedAt   DateTime?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  document  Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, jobId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, appliedAt])
 }

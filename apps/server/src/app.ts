@@ -10,6 +10,7 @@ import { documentsRouter } from "./modules/documents/router.js";
 import { jobsRouter } from "./modules/jobs/router.js";
 import { autofillRouter } from "./modules/autofill/router.js";
 import { answerTemplatesRouter } from "./modules/autofill/templates-router.js";
+import { applicationsRouter } from "./modules/applications/router.js";
 
 function isAllowedOrigin(origin: string | undefined): boolean {
   // Non-browser clients (curl, tests) send no Origin header.
@@ -25,7 +26,7 @@ const corsOptions: CorsOptions = {
     // normal response, the browser simply blocks it.
     callback(null, isAllowedOrigin(origin));
   },
-  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", WORKSPACE_TOKEN_HEADER],
   maxAge: 600,
 };
@@ -44,6 +45,7 @@ export function createApp() {
   app.use(`${API_BASE_PATH}/jobs`, jobsRouter);
   app.use(`${API_BASE_PATH}/autofill`, autofillRouter);
   app.use(`${API_BASE_PATH}/answer-templates`, answerTemplatesRouter);
+  app.use(`${API_BASE_PATH}/applications`, applicationsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({

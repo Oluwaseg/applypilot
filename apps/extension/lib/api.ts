@@ -6,6 +6,7 @@ import {
 } from "@applypilot/constants";
 import type {
   ApiErrorBody,
+  ApplicationDto,
   AutofillPlanDto,
   DetectedFieldDto,
   DocumentDto,
@@ -229,6 +230,20 @@ export function tailorDocument(
     method: "POST",
     body: JSON.stringify({ jobId }),
     timeoutMs: 45000,
+  });
+}
+
+export function getApplication(jobId: string): Promise<RequestResult<ApplicationDto>> {
+  return authed<ApplicationDto>(`/applications/job/${encodeURIComponent(jobId)}`, { method: "GET" });
+}
+
+export function saveApplication(
+  jobId: string,
+  input: { status?: string; documentId?: string | null; appliedAt?: string | null; notes?: string | null },
+): Promise<RequestResult<ApplicationDto>> {
+  return authed<ApplicationDto>(`/applications/job/${encodeURIComponent(jobId)}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
   });
 }
 

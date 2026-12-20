@@ -24,6 +24,8 @@ import {
   splitDocument,
   tailorDocument,
   updateDocumentOverride,
+  getApplication,
+  saveApplication,
   type RequestResult,
 } from "../lib/api";
 import { extractJobSnapshot } from "../lib/extract";
@@ -416,6 +418,25 @@ export default defineBackground(() => {
         return false;
       }
       return rawReply(fetchDocumentFile(downloadPath), sendResponse);
+    }
+
+    if (type === MESSAGES.applicationGet) {
+      const jobId = payload.jobId;
+      if (typeof jobId !== "string" || jobId.length === 0) {
+        sendResponse({ ok: false, status: 400, error: "Job id is required" });
+        return false;
+      }
+      return reply(getApplication(jobId), sendResponse);
+    }
+
+    if (type === MESSAGES.applicationSave) {
+      const jobId = payload.jobId;
+      const input = payload.input;
+      if (typeof jobId !== "string" || typeof input !== "object" || input === null) {
+        sendResponse({ ok: false, status: 400, error: "Job id and application data are required" });
+        return false;
+      }
+      return reply(saveApplication(jobId, input as Record<string, unknown>), sendResponse);
     }
 
     if (type === MESSAGES.documentTailor) {
