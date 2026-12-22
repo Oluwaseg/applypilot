@@ -2910,13 +2910,35 @@ function showSaveAnswerPrompt(element: HTMLElement, key: string, value: string, 
   shadow.appendChild(box);
   document.body.appendChild(host);
 
-  const close = (): void => host.remove();
+  const close = (): void => {
+    element.dataset.applypilotPromptOpen = "0";
+    host.remove();
+  };
+  element.dataset.applypilotPromptOpen = "1";
   box.querySelector('[data-action="dismiss"]')?.addEventListener("click", close);
   box.querySelector('[data-action="save"]')?.addEventListener("click", () => {
+    const saveButton = box.querySelector('[data-action="save"]') as HTMLButtonElement | null;
+    if (saveButton) saveButton.disabled = true;
     chrome.runtime.sendMessage({ type: MESSAGES.savedAnswersGet }, (getResponse: any) => {
-      const answers = (getResponse?.data ?? getResponse?.answers ?? {}) as Record<string, string>;
+      if (chrome.runtime.lastError || !getResponse?.ok) {
+        if (saveButton) saveButton.disabled = false;
+        const note = document.createElement("p");
+        note.style.cssText = "margin:8px 0 0;font-size:11px;color:#b91c1c;";
+        note.textContent = "Could not load saved answers. Try again.";
+        box.appendChild(note);
+        return;
+      }
+      const answers = (getResponse.data ?? {}) as Record<string, string>;
       answers[key] = value;
-      chrome.runtime.sendMessage({ type: MESSAGES.savedAnswersSet, answers }, () => {
+      chrome.runtime.sendMessage({ type: MESSAGES.savedAnswersSet, answers }, (setResponse: any) => {
+        if (chrome.runtime.lastError || !setResponse?.ok) {
+          if (saveButton) saveButton.disabled = false;
+          const note = document.createElement("p");
+          note.style.cssText = "margin:8px 0 0;font-size:11px;color:#b91c1c;";
+          note.textContent = "Could not save this answer. Try again.";
+          box.appendChild(note);
+          return;
+        }
         close();
       });
     });
@@ -2933,12 +2955,16 @@ export function watchNeedsYouFields(fields: Array<{ fieldId: string; label: stri
     element.dataset.applypilotWatched = "1";
     let promptedValue = "";
     const maybePrompt = (): void => {
+      if (element.dataset.applypilotPromptOpen === "1") return;
       const value = fieldValue(element).trim();
       if (!value || value === promptedValue) return;
       promptedValue = value;
       showSaveAnswerPrompt(element, key, value, field.label);
     };
     element.addEventListener("change", maybePrompt);
-    element.addEventListener("blur", maybePrompt);
+    element.addEventListener("blur", () => {
+      // Avoid prompting again while the user is still interacting with the field.
+      window.setTimeout(maybePrompt, 0);
+    });
   }
 }
