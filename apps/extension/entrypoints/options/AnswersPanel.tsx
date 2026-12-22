@@ -170,6 +170,20 @@ export default function AnswersPanel() {
                   maxLength={8000}
                 />
               </label>
+              <div className="field span-2">
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() =>
+                    update({
+                      coverLetter:
+                        "Dear Hiring Manager,\n\nI am excited to apply for this role. My background aligns with the requirements, and I would welcome the chance to contribute.\n\nThank you for your time and consideration.\n\nSincerely,\n[Your name]",
+                    })
+                  }
+                >
+                  Draft starter cover letter
+                </button>
+              </div>
             </div>
           </div>
 
