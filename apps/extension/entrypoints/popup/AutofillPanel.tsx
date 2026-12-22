@@ -428,6 +428,16 @@ function AutofillCard({ jobId }: { jobId: string }) {
                       {unresolved.length > 12 && (
                         <p className="muted small">…and {unresolved.length - 12} more.</p>
                       )}
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => {
+                          const text = unresolved.map((field) => `${field.required ? "[required] " : ""}${field.label}`).join("\n");
+                          void navigator.clipboard?.writeText(text);
+                        }}
+                      >
+                        Copy checklist
+                      </button>
                     </div>
                   )}
 
