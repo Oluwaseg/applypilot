@@ -101,6 +101,34 @@ export default function ApplicationsPanel() {
     setApps((current) => ({ ...current, [jobId]: result.data! }));
   }
 
+  function handleExportCsv() {
+    const rows = ["Title,Company,Location,Status,Applied,Interview,Follow up,Resume,Notes"];
+    for (const job of jobs) {
+      const app = apps[job.id];
+      const status = app?.status ?? "SAVED";
+      const resume = app?.documentId ? docs[app.documentId]?.baseName ?? "" : "";
+      const cells = [
+        job.title,
+        job.company,
+        job.location ?? "",
+        status,
+        app?.appliedAt ?? "",
+        app?.interviewAt ?? "",
+        app?.followUpAt ?? "",
+        resume,
+        (app?.notes ?? "").replace(/\n/g, " "),
+      ].map((value) => `"${String(value).replace(/"/g, '""')}"`);
+      rows.push(cells.join(","));
+    }
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `applypilot-applications-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function handleExport() {
     setBackupBusy(true);
     setBackupMessage(null);
@@ -169,6 +197,9 @@ export default function ApplicationsPanel() {
         <div className="backup-actions">
           <button type="button" className="btn btn-secondary btn-xs" onClick={() => void handleExport()} disabled={backupBusy}>
             Export backup
+          </button>
+          <button type="button" className="btn btn-secondary btn-xs" onClick={handleExportCsv}>
+            Export CSV
           </button>
           <label className="btn btn-secondary btn-xs">
             Import backup
