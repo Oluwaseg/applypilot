@@ -21,6 +21,7 @@ import {
   isFrameFormSignal,
   pageHasApplicationForm,
   reviewAndFillForm,
+  watchNeedsYouFields,
 } from "../lib/form";
 
 const CONTEXT_INVALIDATED_MESSAGE =
@@ -773,6 +774,13 @@ export default function AssistantApp() {
       setBusy(null);
     }
   }
+
+  useEffect(() => {
+    if (!plan?.unresolved?.length) return;
+    watchNeedsYouFields(
+      plan.unresolved.map((field) => ({ fieldId: field.fieldId, label: field.label })),
+    );
+  }, [plan]);
 
   const unresolved = plan?.unresolved ?? [];
   const requiredGaps = unresolved.filter((field) => field.required);

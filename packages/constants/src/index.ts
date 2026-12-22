@@ -58,6 +58,7 @@ export const MESSAGES = {
   formDetect: "form/detect",
   formReview: "form/review",
   formFill: "form/fill",
+  formWatchNeedsYou: "form/watch-needs-you",
   getReviewResult: "form/get-review-result",
   jobGet: "jobs/get",
   jobMatchGet: "jobs/match-get",
@@ -70,6 +71,8 @@ export const MESSAGES = {
   documentTailored: "documents/tailored",
   applicationGet: "applications/get",
   applicationSave: "applications/save",
+  savedAnswersGet: "saved-answers/get",
+  savedAnswersSet: "saved-answers/set",
   openSettings: "settings/open",
   panelOpen: "panel/open",
 } as const;

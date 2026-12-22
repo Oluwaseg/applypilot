@@ -7,6 +7,7 @@ import {
   getReviewResult,
   installFrameBridge,
   reviewAndFillForm,
+  watchNeedsYouFields,
   type FillFilePayload,
   type FillMapping,
 } from "../lib/form";
@@ -78,6 +79,13 @@ function installRuntimeBridge(): void {
           }),
         );
       return true;
+    }
+
+    if (type === MESSAGES.formWatchNeedsYou) {
+      const fields = Array.isArray(data.fields) ? data.fields : [];
+      watchNeedsYouFields(fields as Array<{ fieldId: string; label: string }>);
+      sendResponse({ ok: true });
+      return false;
     }
 
     if (type === MESSAGES.panelOpen) {

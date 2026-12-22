@@ -1,4 +1,5 @@
 import { APP_LOGO_DATA_URI } from "./brand";
+import { MESSAGES } from "@applypilot/constants";
 import { REVIEW_STYLES } from "./reviewStyles";
 
 export interface DetectedField {
@@ -2845,4 +2846,99 @@ export function getReviewResult(): { ok: boolean; outcome?: FillOutcome; error?:
   if (!stored) return { ok: false, error: "no result yet" };
   delete holder.__applypilotReviewResult;
   return { ok: true, outcome: stored.outcome, error: stored.error };
+}
+
+const SAVED_ANSWER_KEYS = new Set([
+  "salaryExpectation",
+  "gender",
+  "hispanicLatino",
+  "raceEthnicity",
+  "veteranStatus",
+  "sexualOrientation",
+  "transgender",
+  "disability",
+  "website",
+  "coverLetter",
+]);
+
+function savedAnswerKeyForLabel(label: string): string | null {
+  const text = label.toLowerCase();
+  if (/salary|compensation|pay/.test(text)) return "salaryExpectation";
+  if (/gender/.test(text)) return "gender";
+  if (/hispanic|latino/.test(text)) return "hispanicLatino";
+  if (/race|ethnic/.test(text)) return "raceEthnicity";
+  if (/veteran/.test(text)) return "veteranStatus";
+  if (/sexual orientation/.test(text)) return "sexualOrientation";
+  if (/transgender/.test(text)) return "transgender";
+  if (/disability/.test(text)) return "disability";
+  if (/website|portfolio/.test(text)) return "website";
+  if (/cover letter/.test(text)) return "coverLetter";
+  return null;
+}
+
+function fieldValue(element: HTMLElement): string {
+  if (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement
+  ) {
+    return element.value;
+  }
+  return element.textContent ?? "";
+}
+
+function showSaveAnswerPrompt(element: HTMLElement, key: string, value: string, label: string): void {
+  const existing = document.getElementById("applypilot-save-answer");
+  if (existing) existing.remove();
+
+  const host = document.createElement("div");
+  host.id = "applypilot-save-answer";
+  host.setAttribute("data-applypilot-ui", "true");
+  const rect = element.getBoundingClientRect();
+  host.style.cssText = `position:fixed;left:${Math.max(8, rect.left)}px;top:${Math.max(8, rect.bottom + 6)}px;z-index:2147483646;font-family:Inter,system-ui,sans-serif;`;
+  const shadow = host.attachShadow({ mode: "open" });
+  const box = document.createElement("div");
+  box.style.cssText = "background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-width:280px;";
+  box.innerHTML = `
+    <p style="margin:0 0 8px;font-size:12px;color:#111827;">Save this answer for future forms?</p>
+    <p style="margin:0 0 8px;font-size:11px;color:#6b7280;">${label} → saved answers</p>
+    <div style="display:flex;gap:6px;">
+      <button type="button" data-action="save" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;">Save</button>
+      <button type="button" data-action="dismiss" style="background:#f3f4f6;color:#111827;border:none;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;">Not now</button>
+    </div>
+  `;
+  shadow.appendChild(box);
+  document.body.appendChild(host);
+
+  const close = (): void => host.remove();
+  box.querySelector('[data-action="dismiss"]')?.addEventListener("click", close);
+  box.querySelector('[data-action="save"]')?.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: MESSAGES.savedAnswersGet }, (getResponse: any) => {
+      const answers = (getResponse?.data ?? getResponse?.answers ?? {}) as Record<string, string>;
+      answers[key] = value;
+      chrome.runtime.sendMessage({ type: MESSAGES.savedAnswersSet, answers }, () => {
+        close();
+      });
+    });
+  });
+  window.setTimeout(close, 12000);
+}
+
+export function watchNeedsYouFields(fields: Array<{ fieldId: string; label: string }>): void {
+  for (const field of fields) {
+    const key = savedAnswerKeyForLabel(field.label);
+    if (!key || !SAVED_ANSWER_KEYS.has(key)) continue;
+    const element = document.querySelector(`[${CSS.escape("data-applypilot-id")}="${CSS.escape(field.fieldId)}"]`) as HTMLElement | null;
+    if (!element || element.dataset.applypilotWatched === "1") continue;
+    element.dataset.applypilotWatched = "1";
+    let promptedValue = "";
+    const maybePrompt = (): void => {
+      const value = fieldValue(element).trim();
+      if (!value || value === promptedValue) return;
+      promptedValue = value;
+      showSaveAnswerPrompt(element, key, value, field.label);
+    };
+    element.addEventListener("change", maybePrompt);
+    element.addEventListener("blur", maybePrompt);
+  }
 }

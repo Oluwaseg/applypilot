@@ -28,6 +28,8 @@ import {
   updateDocumentOverride,
   getApplication,
   saveApplication,
+  getSavedAnswers,
+  saveSavedAnswers as setSavedAnswers,
   type RequestResult,
 } from "../lib/api";
 import { extractJobSnapshot } from "../lib/extract";
@@ -446,6 +448,19 @@ export default defineBackground(() => {
         return false;
       }
       return reply(saveApplication(jobId, input as Record<string, unknown>), sendResponse);
+    }
+
+    if (type === MESSAGES.savedAnswersGet) {
+      return reply(getSavedAnswers(), sendResponse);
+    }
+
+    if (type === MESSAGES.savedAnswersSet) {
+      const answers = payload.answers;
+      if (typeof answers !== "object" || answers === null) {
+        sendResponse({ ok: false, status: 400, error: "Saved answers are required" });
+        return false;
+      }
+      return reply(setSavedAnswers(answers as never), sendResponse);
     }
 
     if (type === MESSAGES.documentTailored) {
