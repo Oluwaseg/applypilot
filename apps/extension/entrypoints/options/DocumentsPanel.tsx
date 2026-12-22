@@ -31,14 +31,18 @@ function summary(result: ScanResultDto): string {
   return parts.join(" · ");
 }
 
-function fileName(path: string | null): string {
-  if (!path) return "";
-  return path.split("/").pop() ?? path;
-}
-
 interface DocumentsPanelProps {
   workspace: WorkspaceDto;
   onWorkspace: (workspace: WorkspaceDto) => void;
+}
+
+function FileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6M8 13h8M8 17h5" />
+    </svg>
+  );
 }
 
 export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPanelProps) {
@@ -60,6 +64,7 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
   }, []);
 
   useEffect(() => {
+    setFolder(workspace.rootPath ?? "");
     if (workspace.rootPath) void load();
     else setBusy(null);
   }, [load, workspace.rootPath]);
@@ -107,52 +112,58 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
   }
 
   return (
-    <section className="card">
-      <div className="row between">
-        <h2>Resume folder</h2>
-        <span className="muted small">{docs.length > 0 ? plural(docs.length, "resume") : ""}</span>
+    <section className="card" id="resumes">
+      <header className="card-head">
+        <div>
+          <h2>Resumes</h2>
+          <p className="card-sub">
+            ApplyPilot reads PDF and DOCX files in this client&apos;s folder. Subfolders are skipped
+            and files on disk are never changed.
+          </p>
+        </div>
+        {docs.length > 0 && <span className="count-pill">{plural(docs.length, "resume")}</span>}
+      </header>
+
+      <div className="folder-box">
+        <label className="field" htmlFor="folder">
+          <span>Resume folder</span>
+          <div className="inline-control">
+            <input
+              id="folder"
+              value={folder}
+              onChange={(event) => setFolder(event.target.value)}
+              placeholder="/home/you/Documents/Client Name"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleSaveAndScan()}
+              disabled={busy !== null || folder.trim().length === 0}
+            >
+              {busy === "folder" ? "Saving…" : "Save & scan"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void runScan()}
+              disabled={busy !== null || !workspace.rootPath}
+            >
+              {busy === "scan" ? "Scanning…" : "Scan"}
+            </button>
+          </div>
+        </label>
+        {workspace.rootPath && <p className="path-line">{workspace.rootPath}</p>}
+        {notice && <p className="ok-note">{notice}</p>}
+        {error && <p className="error-note">{error}</p>}
       </div>
-
-      <p className="muted">
-        Absolute path to this client&apos;s resume folder. Only PDF and DOCX files in this
-        folder are read; subfolders are not scanned.
-      </p>
-
-      <div className="inline">
-        <label htmlFor="folder">Folder</label>
-        <input
-          id="folder"
-          value={folder}
-          onChange={(event) => setFolder(event.target.value)}
-          placeholder="/home/you/Documents/Client Name"
-          spellCheck={false}
-        />
-        <button
-          type="button"
-          onClick={() => void handleSaveAndScan()}
-          disabled={busy !== null || folder.trim().length === 0}
-        >
-          {busy === "folder" ? "Saving…" : "Save & scan"}
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => void runScan()}
-          disabled={busy !== null || !workspace.rootPath}
-        >
-          {busy === "scan" ? "Scanning…" : "Scan"}
-        </button>
-      </div>
-
-      {workspace.rootPath && (
-        <p className="muted small path">{workspace.rootPath}</p>
-      )}
-      {notice && <p className="ok small">{notice}</p>}
-      {error && <p className="error">{error}</p>}
 
       <div className="docs">
         {docs.length === 0 && workspace.rootPath && busy === null && (
-          <p className="muted">No resumes cached yet. Run a scan.</p>
+          <div className="empty-docs">
+            <strong>No resumes scanned yet</strong>
+            <span className="muted small">Run a scan to index the files in this folder.</span>
+          </div>
         )}
         {docs.map((document) => (
           <DocumentCard
@@ -192,6 +203,7 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
 
   const profile = document.profile;
   const others = all.filter((entry) => entry.id !== document.id);
+  const status = document.parseStatus.toLowerCase();
 
   async function handleSaveFields(event: React.FormEvent) {
     event.preventDefault();
@@ -258,26 +270,34 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
   }
 
   return (
-    <article className={`doc ${document.parseStatus.toLowerCase()}`}>
+    <article className={`doc ${status}`}>
       <header className="doc-head">
-        <div>
-          <h3>{document.baseName}</h3>
-          <div className="chips">
-            {document.versions.map((version) => (
-              <span key={version.id} className="chip" title={version.path}>
-                {version.format}
+        <div className="doc-title">
+          <span className="doc-icon">
+            <FileIcon />
+          </span>
+          <div className="doc-title-text">
+            <h3>{document.baseName}</h3>
+            <div className="chips">
+              {document.versions.map((version) => (
+                <span key={version.id} className="chip" title={version.path}>
+                  {version.format}
+                </span>
+              ))}
+              <span className={`badge ${status}`}>
+                <span className="badge-dot" aria-hidden />
+                {STATUS_LABEL[document.parseStatus]}
               </span>
-            ))}
-            <span className={`badge ${document.parseStatus.toLowerCase()}`}>
-              {STATUS_LABEL[document.parseStatus]}
-            </span>
+            </div>
           </div>
         </div>
-        <div className="doc-actions">
-          <button type="button" className="ghost small-btn" onClick={() => setEditing((v) => !v)}>
-            {editing ? "Close" : "Fix fields"}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setEditing((v) => !v)}
+        >
+          {editing ? "Close" : "Fix fields"}
+        </button>
       </header>
 
       {profile ? (
@@ -314,18 +334,18 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
       )}
 
       {document.parseStatus === "FAILED" && (
-        <p className="error">
+        <p className="error-note doc-note">
           {document.parseError ?? "This file could not be read. Other resumes are unaffected."}
         </p>
       )}
       {document.parseStatus === "DRIFTED" && (
-        <p className="warn">
-          The DOCX and PDF texts differ. The profile uses the most recently edited file;
-          regenerate the other so they match.
+        <p className="warn-note doc-note">
+          The DOCX and PDF texts differ. The profile uses the most recently edited file; regenerate
+          the other so they match.
         </p>
       )}
       {document.needsReview && document.parseStatus !== "DRIFTED" && (
-        <p className="warn">
+        <p className="warn-note doc-note">
           These two files were paired heuristically
           {document.pairConfidence !== null
             ? ` (${Math.round(document.pairConfidence * 100)}% stem similarity)`
@@ -337,43 +357,43 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
       {editing && (
         <form className="fix" onSubmit={handleSaveFields}>
           <div className="fix-grid">
-            <label>
-              Full name
+            <label className="field">
+              <span>Full name</span>
               <input
                 value={fields.fullName}
                 onChange={(event) => setFields({ ...fields, fullName: event.target.value })}
               />
             </label>
-            <label>
-              Email
+            <label className="field">
+              <span>Email</span>
               <input
                 value={fields.email}
                 onChange={(event) => setFields({ ...fields, email: event.target.value })}
               />
             </label>
-            <label>
-              Phone
+            <label className="field">
+              <span>Phone</span>
               <input
                 value={fields.phone}
                 onChange={(event) => setFields({ ...fields, phone: event.target.value })}
               />
             </label>
-            <label>
-              Location
+            <label className="field">
+              <span>Location</span>
               <input
                 value={fields.location}
                 onChange={(event) => setFields({ ...fields, location: event.target.value })}
               />
             </label>
-            <label className="wide">
-              Headline
+            <label className="field span-2">
+              <span>Headline</span>
               <input
                 value={fields.headline}
                 onChange={(event) => setFields({ ...fields, headline: event.target.value })}
               />
             </label>
-            <label className="wide">
-              Summary
+            <label className="field span-2">
+              <span>Summary</span>
               <textarea
                 rows={3}
                 value={fields.summary}
@@ -381,13 +401,13 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
               />
             </label>
           </div>
-          <div className="row">
-            <button type="submit" disabled={busy !== null}>
-              {busy === "save" ? "Saving…" : "Save corrections"}
-            </button>
+          <div className="fix-foot">
             <span className="muted small">
               Stored separately; rescanning the file will not undo these edits.
             </span>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy !== null}>
+              {busy === "save" ? "Saving…" : "Save corrections"}
+            </button>
           </div>
         </form>
       )}
@@ -396,13 +416,13 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
         <summary>Pairing tools</summary>
         <div className="pairing-body">
           {document.versions.length === 2 && (
-            <div className="row wrap">
+            <div className="pairing-row">
               <span className="muted small">Wrongly paired? Split out</span>
               {document.versions.map((version) => (
                 <button
                   key={version.id}
                   type="button"
-                  className="ghost small-btn"
+                  className="btn btn-secondary btn-xs"
                   disabled={busy !== null}
                   onClick={() => void handleSplit(version.format)}
                 >
@@ -413,7 +433,7 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
           )}
 
           {others.length > 0 && (
-            <div className="row wrap">
+            <div className="pairing-row">
               <span className="muted small">Merge this with</span>
               <select value={mergeTarget} onChange={(event) => setMergeTarget(event.target.value)}>
                 <option value="">Choose a document…</option>
@@ -425,7 +445,7 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
               </select>
               <button
                 type="button"
-                className="ghost small-btn"
+                className="btn btn-secondary btn-xs"
                 disabled={busy !== null || !mergeTarget}
                 onClick={() => void handleMerge()}
               >
@@ -441,7 +461,11 @@ function DocumentCard({ document, all, onUpdated, onRefresh }: DocumentCardProps
         </div>
       </details>
 
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error-note doc-note" role="alert">
+          {error}
+        </p>
+      )}
     </article>
   );
 }

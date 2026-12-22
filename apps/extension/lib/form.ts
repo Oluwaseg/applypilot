@@ -1,4 +1,5 @@
 import { APP_LOGO_DATA_URI } from "./brand";
+import { REVIEW_STYLES } from "./reviewStyles";
 
 export interface DetectedField {
   fieldId: string;
@@ -2512,228 +2513,7 @@ export async function reviewAndFillForm(payload: {
   const shadow = modalHost.attachShadow({ mode: "open" });
 
   const style = document.createElement("style");
-  style.textContent = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
-    .overlay {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      justify-content: flex-end;
-      background: rgba(2, 6, 23, 0.45);
-      backdrop-filter: blur(3px);
-      font: 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #0b1220;
-      letter-spacing: normal;
-      text-align: left;
-      animation: apFade 0.16s ease-out;
-    }
-    .drawer {
-      width: min(500px, 100vw);
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      background: #f3f6fb;
-      box-shadow: -24px 0 70px rgba(2, 6, 23, 0.3);
-      animation: apSlide 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    .head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 17px 20px;
-      background: #fff;
-      border-bottom: 1px solid #e3e9f2;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .logo {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
-      overflow: hidden;
-      background: #1d4ed8;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.04);
-    }
-    .logo img { width: 100%; height: 100%; display: block; object-fit: cover; }
-    .title { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.02em; }
-    .sub { margin: 2px 0 0; font-size: 11.5px; color: #64748b; }
-    .icon-btn {
-      width: 34px;
-      height: 34px;
-      border: 1px solid transparent;
-      border-radius: 10px;
-      background: transparent;
-      color: #64748b;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    .icon-btn:hover { background: #f1f5f9; border-color: #e2e8f0; color: #0b1220; }
-    .icon-btn svg { width: 17px; height: 17px; }
-    .body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 18px 20px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .body::-webkit-scrollbar { width: 9px; }
-    .body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 2px solid #f3f6fb; }
-    .note {
-      display: flex;
-      gap: 9px;
-      align-items: flex-start;
-      font-size: 11.5px;
-      color: #1e40af;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      border-radius: 11px;
-      padding: 10px 12px;
-    }
-    .note svg { width: 15px; height: 15px; color: #1d4ed8; flex-shrink: 0; margin-top: 1px; }
-    .fields { display: flex; flex-direction: column; gap: 10px; }
-    .field-card {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 12px 14px;
-      background: #fff;
-      border: 1px solid #e3e9f2;
-      border-radius: 13px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 16px -14px rgba(15, 23, 42, 0.18);
-    }
-    .field-card.ai { border-color: #fcd34d; background: linear-gradient(180deg, #fffdf5, #fff); }
-    .field-card.has-error {
-      border-color: #fca5a5;
-      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.08);
-    }
-    .field-error {
-      display: none;
-      font-size: 11px;
-      color: #b91c1c;
-    }
-    .field-card.has-error .field-error { display: block; }
-    .field-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .field-label { font-size: 12.5px; font-weight: 650; line-height: 1.4; color: #0b1220; }
-    .badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-    .badge {
-      font-size: 9px;
-      font-weight: 750;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 3px 8px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-    .badge.rules { background: #dbeafe; color: #1d4ed8; }
-    .badge.template { background: #e0e7ff; color: #3730a3; }
-    .badge.ai { background: #fef3c7; color: #92400e; }
-    .badge.review { background: #fee2e2; color: #991b1b; }
-    .control {
-      width: 100%;
-      min-height: 38px;
-      padding: 9px 11px;
-      border: 1px solid #d5dde9;
-      border-radius: 10px;
-      background: #fff;
-      color: #0b1220;
-      font: inherit;
-      outline: none;
-      resize: vertical;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    textarea.control { min-height: 78px; }
-    .control:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
-    .resume-card {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 14px;
-      background: #fff;
-      border: 1px dashed #b6c4d8;
-      border-radius: 13px;
-    }
-    .resume-icon {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      background: #eff6ff;
-      color: #1d4ed8;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-    .resume-icon svg { width: 17px; height: 17px; }
-    .resume-info { min-width: 0; flex: 1; }
-    .resume-name {
-      font-size: 12.5px;
-      font-weight: 650;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .resume-meta { font-size: 11px; color: #64748b; margin-top: 1px; }
-    .error {
-      display: none;
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #991b1b;
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12px;
-      line-height: 1.5;
-    }
-    .error.show { display: block; }
-    .foot {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 14px 20px 18px;
-      background: #fff;
-      border-top: 1px solid #e3e9f2;
-    }
-    .actions { display: flex; gap: 10px; }
-    .btn {
-      flex: 1;
-      height: 42px;
-      border-radius: 11px;
-      font: 650 13px/1 inherit;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: transform 0.12s, box-shadow 0.15s, opacity 0.15s, background 0.15s;
-    }
-    .btn:active:not(:disabled) { transform: translateY(1px); }
-    .btn:disabled { opacity: 0.55; cursor: default; }
-    .btn-ghost { background: #fff; border: 1px solid #d5dde9; color: #334155; }
-    .btn-ghost:hover:not(:disabled) { background: #f8fafc; }
-    .btn-primary {
-      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-      border: 1px solid transparent;
-      color: #fff;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
-    }
-    .btn-primary:hover:not(:disabled) { box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36); }
-    .foot-note { margin: 0; text-align: center; font-size: 11px; color: #64748b; }
-    @keyframes apFade { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes apSlide {
-      from { transform: translateX(24px); opacity: 0; }
-      to { transform: translateX(0); opacity: 1; }
-    }
-`;
+  style.textContent = REVIEW_STYLES;
   shadow.appendChild(style);
 
   const overlay = document.createElement("div");
@@ -2747,7 +2527,7 @@ export async function reviewAndFillForm(payload: {
           </div>
           <div>
             <h2 class="title">Review &amp; fill</h2>
-            <p class="sub">Check each value before applying it to the page</p>
+            <p class="sub">Check each value before it goes onto the page</p>
           </div>
         </div>
         <button type="button" class="icon-btn close" aria-label="Close review">
@@ -2757,7 +2537,7 @@ export async function reviewAndFillForm(payload: {
       <div class="body">
         <div class="note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-          <span>Review the values below. AI-generated answers are highlighted — edit anything you want, then confirm.</span>
+          <span>Review each value below. AI drafts are marked — edit anything you want, then confirm.</span>
         </div>
         <div class="fields"></div>
       </div>
@@ -2880,6 +2660,14 @@ export async function reviewAndFillForm(payload: {
     (fileCard.querySelector(".resume-name") as HTMLElement).textContent = payload.file.name;
     (fileCard.querySelector(".resume-meta") as HTMLElement).textContent = payload.file.mime;
     fieldsEl.appendChild(fileCard);
+  }
+
+  const subEl = overlay.querySelector(".sub") as HTMLElement | null;
+  if (subEl && payload.mappings.length > 0) {
+    const aiCount = payload.mappings.filter((mapping) => mapping.source === "ai").length;
+    const parts = [`${payload.mappings.length} value${payload.mappings.length === 1 ? "" : "s"}`];
+    if (aiCount > 0) parts.push(`${aiCount} AI draft${aiCount === 1 ? "" : "s"}`);
+    subEl.textContent = `${parts.join(" · ")} to check`;
   }
 
   let filling = false;

@@ -54,7 +54,7 @@ function Select({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="answer-field" htmlFor={id}>
+    <label className="field" htmlFor={id}>
       <span>{label}</span>
       <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">Not set</option>
@@ -70,6 +70,7 @@ function Select({
 
 export default function AnswersPanel() {
   const [answers, setAnswers] = useState<SavedAnswersDto>(EMPTY);
+  const [initial, setInitial] = useState<SavedAnswersDto>(EMPTY);
   const [busy, setBusy] = useState<string | null>("load");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -81,12 +82,15 @@ export default function AnswersPanel() {
         setError(result.error ?? "Could not load your answers.");
         return;
       }
-      setAnswers({ ...EMPTY, ...result.data });
+      const next = { ...EMPTY, ...result.data };
+      setAnswers(next);
+      setInitial(next);
     });
   }, []);
 
   function update(patch: Partial<SavedAnswersDto>) {
     setSaved(false);
+    setError(null);
     setAnswers((current) => ({ ...current, ...patch }));
   }
 
@@ -101,104 +105,136 @@ export default function AnswersPanel() {
       setError(result.error ?? "Could not save your answers.");
       return;
     }
-    setAnswers({ ...EMPTY, ...result.data });
+    const next = { ...EMPTY, ...result.data };
+    setAnswers(next);
+    setInitial(next);
     setSaved(true);
   }
 
   const keepKnown = (options: string[], value: string) => (options.includes(value) ? value : "");
+  const dirty = JSON.stringify(answers) !== JSON.stringify(initial);
 
   return (
-    <section className="card">
-      <div className="row between">
-        <h2>Autofill answers</h2>
-        <span className="muted small">Used on application forms</span>
-      </div>
-      <p className="muted">
-        Your own answers for salary, website and voluntary self-identification questions. The
-        assistant fills these only when a form asks for them. Leave a field at “Not set” to
-        fill it yourself on each form.
-      </p>
+    <section className="card" id="answers">
+      <header className="card-head">
+        <div>
+          <h2>Autofill answers</h2>
+          <p className="card-sub">
+            Your own answers for pay, website and voluntary self-identification questions. The
+            assistant fills them only when a form asks. Leave a field at “Not set” to fill it
+            yourself on each form.
+          </p>
+        </div>
+      </header>
 
       {busy === "load" ? (
-        <p className="muted small">Loading…</p>
+        <div className="loading-lines" aria-label="Loading answers">
+          <span />
+          <span />
+          <span />
+        </div>
       ) : (
         <form className="answers-form" onSubmit={handleSave}>
-          <label className="answer-field" htmlFor="answer-salary">
-            <span>Salary expectation</span>
-            <input
-              id="answer-salary"
-              value={answers.salaryExpectation}
-              onChange={(event) => update({ salaryExpectation: event.target.value })}
-              placeholder="e.g. $75,000"
-              maxLength={120}
-            />
-          </label>
-          <label className="answer-field" htmlFor="answer-website">
-            <span>Website / portfolio</span>
-            <input
-              id="answer-website"
-              value={answers.website}
-              onChange={(event) => update({ website: event.target.value })}
-              placeholder="https://…"
-              maxLength={200}
-            />
-          </label>
-          <Select
-            id="answer-gender"
-            label="Gender"
-            value={keepKnown(GENDER_OPTIONS, answers.gender)}
-            options={GENDER_OPTIONS}
-            onChange={(gender) => update({ gender })}
-          />
-          <Select
-            id="answer-hispanic"
-            label="Are you Hispanic/Latino?"
-            value={keepKnown(YES_NO_OPTIONS, answers.hispanicLatino)}
-            options={YES_NO_OPTIONS}
-            onChange={(hispanicLatino) => update({ hispanicLatino })}
-          />
-          <Select
-            id="answer-race"
-            label="Race and ethnicity"
-            value={keepKnown(RACE_OPTIONS, answers.raceEthnicity)}
-            options={RACE_OPTIONS}
-            onChange={(raceEthnicity) => update({ raceEthnicity })}
-          />
-          <Select
-            id="answer-veteran"
-            label="Veteran status"
-            value={keepKnown(VETERAN_OPTIONS, answers.veteranStatus)}
-            options={VETERAN_OPTIONS}
-            onChange={(veteranStatus) => update({ veteranStatus })}
-          />
-          <Select
-            id="answer-orientation"
-            label="Sexual orientation"
-            value={keepKnown(ORIENTATION_OPTIONS, answers.sexualOrientation)}
-            options={ORIENTATION_OPTIONS}
-            onChange={(sexualOrientation) => update({ sexualOrientation })}
-          />
-          <Select
-            id="answer-transgender"
-            label="Do you identify as transgender?"
-            value={keepKnown(YES_NO_OPTIONS, answers.transgender)}
-            options={YES_NO_OPTIONS}
-            onChange={(transgender) => update({ transgender })}
-          />
-          <Select
-            id="answer-disability"
-            label="Disability or chronic condition"
-            value={keepKnown(YES_NO_OPTIONS, answers.disability)}
-            options={YES_NO_OPTIONS}
-            onChange={(disability) => update({ disability })}
-          />
+          <div className="form-group">
+            <h3 className="group-title">Pay and links</h3>
+            <div className="form-grid">
+              <label className="field" htmlFor="answer-salary">
+                <span>Salary expectation</span>
+                <input
+                  id="answer-salary"
+                  value={answers.salaryExpectation}
+                  onChange={(event) => update({ salaryExpectation: event.target.value })}
+                  placeholder="e.g. $75,000"
+                  maxLength={120}
+                />
+              </label>
+              <label className="field" htmlFor="answer-website">
+                <span>Website or portfolio</span>
+                <input
+                  id="answer-website"
+                  value={answers.website}
+                  onChange={(event) => update({ website: event.target.value })}
+                  placeholder="https://…"
+                  maxLength={200}
+                />
+              </label>
+            </div>
+          </div>
 
-          {error && <p className="error">{error}</p>}
-          <div className="row">
-            <button type="submit" disabled={busy !== null}>
+          <div className="form-group">
+            <div className="group-head">
+              <h3 className="group-title">Voluntary self-identification</h3>
+              <span className="group-hint">Never guessed by AI</span>
+            </div>
+            <div className="form-grid">
+              <Select
+                id="answer-gender"
+                label="Gender"
+                value={keepKnown(GENDER_OPTIONS, answers.gender)}
+                options={GENDER_OPTIONS}
+                onChange={(gender) => update({ gender })}
+              />
+              <Select
+                id="answer-hispanic"
+                label="Are you Hispanic/Latino?"
+                value={keepKnown(YES_NO_OPTIONS, answers.hispanicLatino)}
+                options={YES_NO_OPTIONS}
+                onChange={(hispanicLatino) => update({ hispanicLatino })}
+              />
+              <Select
+                id="answer-race"
+                label="Race and ethnicity"
+                value={keepKnown(RACE_OPTIONS, answers.raceEthnicity)}
+                options={RACE_OPTIONS}
+                onChange={(raceEthnicity) => update({ raceEthnicity })}
+              />
+              <Select
+                id="answer-veteran"
+                label="Veteran status"
+                value={keepKnown(VETERAN_OPTIONS, answers.veteranStatus)}
+                options={VETERAN_OPTIONS}
+                onChange={(veteranStatus) => update({ veteranStatus })}
+              />
+              <Select
+                id="answer-orientation"
+                label="Sexual orientation"
+                value={keepKnown(ORIENTATION_OPTIONS, answers.sexualOrientation)}
+                options={ORIENTATION_OPTIONS}
+                onChange={(sexualOrientation) => update({ sexualOrientation })}
+              />
+              <Select
+                id="answer-transgender"
+                label="Do you identify as transgender?"
+                value={keepKnown(YES_NO_OPTIONS, answers.transgender)}
+                options={YES_NO_OPTIONS}
+                onChange={(transgender) => update({ transgender })}
+              />
+              <Select
+                id="answer-disability"
+                label="Disability or chronic condition"
+                value={keepKnown(YES_NO_OPTIONS, answers.disability)}
+                options={YES_NO_OPTIONS}
+                onChange={(disability) => update({ disability })}
+              />
+            </div>
+          </div>
+
+          <div className="form-foot">
+            <span
+              className={`form-note${error ? " error" : saved && !dirty ? " ok" : dirty ? " dirty" : ""}`}
+              role={error ? "alert" : "status"}
+            >
+              {error
+                ? error
+                : saved && !dirty
+                  ? "Answers saved."
+                  : dirty
+                    ? "You have unsaved changes."
+                    : ""}
+            </span>
+            <button type="submit" className="btn btn-primary" disabled={busy !== null || !dirty}>
               {busy === "save" ? "Saving…" : "Save answers"}
             </button>
-            {saved && <span className="ok small">Saved</span>}
           </div>
         </form>
       )}

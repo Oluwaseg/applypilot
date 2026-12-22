@@ -14,6 +14,7 @@ import type {
 } from "@applypilot/shared-types";
 import type { DocumentFileResult, RequestResult } from "../lib/api";
 import { APP_LOGO_DATA_URI } from "../lib/brand";
+import { PANEL_STYLES } from "../lib/panelStyles";
 import {
   detectFormFields,
   getReviewResult,
@@ -801,7 +802,7 @@ export default function AssistantApp() {
 
   return (
     <div className="ap-root">
-      <style>{STYLES}</style>
+      <style>{PANEL_STYLES}</style>
 
       {!open && formDetected && (
         <button
@@ -924,9 +925,16 @@ export default function AssistantApp() {
 
             {jobId && job && (
               <section className="ap-job">
-                <div className="ap-job-eyebrow">
-                  <span className="ap-job-dot" />
-                  Current application
+                <div className="ap-job-head">
+                  <span className="ap-eyebrow">
+                    <span className="ap-job-dot" />
+                    Current application
+                  </span>
+                  {application && (
+                    <span className={`ap-app-pill ${application.status.toLowerCase()}`}>
+                      {application.status.toLowerCase()}
+                    </span>
+                  )}
                 </div>
                 <h1 className="ap-job-title">{job.title}</h1>
                 <div className="ap-job-meta">
@@ -941,6 +949,31 @@ export default function AssistantApp() {
                     </span>
                   )}
                 </div>
+                <div className="ap-job-foot">
+                  <label className="ap-job-status-label" htmlFor="ap-app-status">
+                    Status
+                  </label>
+                  <div className="ap-select-wrap ap-select-sm">
+                    <select
+                      id="ap-app-status"
+                      className="ap-select"
+                      value={application?.status ?? "SAVED"}
+                      onChange={(event) => void saveApplicationStatus(event.target.value)}
+                      disabled={busy !== null}
+                      aria-label="Application status"
+                    >
+                      <option value="SAVED">Saved</option>
+                      <option value="APPLIED">Applied</option>
+                      <option value="INTERVIEW">Interview</option>
+                      <option value="OFFER">Offer</option>
+                      <option value="REJECTED">Rejected</option>
+                      <option value="WITHDRAWN">Withdrawn</option>
+                    </select>
+                  </div>
+                </div>
+                {application?.appliedAt && (
+                  <p className="ap-hint">Applied on {new Date(application.appliedAt).toLocaleDateString()}</p>
+                )}
               </section>
             )}
 
@@ -967,35 +1000,6 @@ export default function AssistantApp() {
               </section>
             )}
 
-            {jobId && job && (
-              <section className="ap-card ap-resume">
-                <div className="ap-resume-head">
-                  <span className="ap-label">Application</span>
-                  {application && <span className="ap-band">{application.status}</span>}
-                </div>
-                <select
-                  className="ap-select"
-                  value={application?.status ?? "SAVED"}
-                  onChange={(event) => void saveApplicationStatus(event.target.value)}
-                  disabled={busy !== null}
-                  aria-label="Application status"
-                >
-                  <option value="SAVED">Saved</option>
-                  <option value="APPLIED">Applied</option>
-                  <option value="INTERVIEW">Interview</option>
-                  <option value="OFFER">Offer</option>
-                  <option value="REJECTED">Rejected</option>
-                  <option value="WITHDRAWN">Withdrawn</option>
-                </select>
-                {application?.appliedAt && (
-                  <p className="ap-hint">Applied on {new Date(application.appliedAt).toLocaleDateString()}</p>
-                )}
-                {!application && (
-                  <p className="ap-hint">Choose a status to start tracking this application.</p>
-                )}
-              </section>
-            )}
-
             {jobId && !job && !error && (
               <div className="ap-card ap-skeleton">Loading captured job…</div>
             )}
@@ -1007,12 +1011,13 @@ export default function AssistantApp() {
                   <div className="ap-resume-tools">
                     {selected && (
                       <span className={`ap-band ${selected.band.toLowerCase()}`}>
+                        <span className="ap-band-dot" aria-hidden />
                         {selected.score.toFixed(1)} · {selected.band.toLowerCase()}
                       </span>
                     )}
                     <button
                       type="button"
-                      className="ap-mini-btn"
+                      className="ap-ghost-btn"
                       onClick={() => void rank()}
                       disabled={busy !== null}
                       title="Match the resumes again"
@@ -1022,11 +1027,6 @@ export default function AssistantApp() {
                     </button>
                   </div>
                 </div>
-                {run.createdAt && (
-                  <p className="ap-hint">
-                    Saved match from {new Date(run.createdAt).toLocaleString()}.
-                  </p>
-                )}
                 <div className="ap-select-wrap">
                   <select
                     id="ap-resume-select"
@@ -1046,22 +1046,37 @@ export default function AssistantApp() {
                     ))}
                   </select>
                 </div>
+                {selected && (
+                  <div className="ap-meter" aria-hidden>
+                    <span
+                      className={selected.band.toLowerCase()}
+                      style={{ width: `${Math.max(3, Math.min(100, selected.score))}%` }}
+                    />
+                  </div>
+                )}
+                {selected && run.createdAt && (
+                  <p className="ap-hint">
+                    Saved match from {new Date(run.createdAt).toLocaleString()}.
+                  </p>
+                )}
                 {!selected && <p className="ap-hint">Choose a resume to unlock autofill.</p>}
               </section>
             )}
 
             {jobId && !run && (
               <section className="ap-card ap-cta">
-                <div className="ap-cta-icon">
-                  <Icon name="sparkles" />
-                </div>
-                <div className="ap-cta-copy">
-                  <strong>Match your best resume</strong>
-                  <p>Rank parsed resumes against this job.</p>
+                <div className="ap-cta-top">
+                  <div className="ap-cta-icon">
+                    <Icon name="sparkles" />
+                  </div>
+                  <div className="ap-cta-copy">
+                    <strong>Match your best resume</strong>
+                    <p>Rank parsed resumes against this posting.</p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  className="ap-btn ap-btn-secondary ap-cta-btn"
+                  className="ap-btn ap-btn-primary ap-cta-btn"
                   onClick={() => void rank()}
                   disabled={busy !== null}
                 >
@@ -1145,50 +1160,44 @@ export default function AssistantApp() {
             )}
 
             {selected && !plan && !tailorResult && (
-              <button
-                type="button"
-                className="ap-btn ap-btn-secondary ap-scan-btn"
-                onClick={() => void tailor()}
-                disabled={busy !== null}
-              >
-                {busy === "tailor" ? (
-                  <span className="ap-scan-inner">
-                    <span className="ap-spinner" />
-                    Tailoring…
-                  </span>
-                ) : (
-                  <span className="ap-scan-inner">
-                    <Icon name="sparkles" />
-                    Tailor resume for this job
-                  </span>
-                )}
-              </button>
-            )}
-
-            {selected && !plan && (
-              <button
-                type="button"
-                className="ap-btn ap-btn-primary ap-scan-btn"
-                onClick={() => void scan()}
-                disabled={busy !== null}
-              >
-                {busy === "scan" ? (
-                  <span className="ap-scan-inner">
-                    <span className="ap-spinner" />
-                    Reading the form and drafting answers…
-                  </span>
-                ) : (
-                  <>
-                    <span className="ap-scan-inner">
+              <div className="ap-actions">
+                <button
+                  type="button"
+                  className="ap-btn ap-btn-primary ap-btn-lg ap-action-main"
+                  onClick={() => void scan()}
+                  disabled={busy !== null}
+                >
+                  {busy === "scan" ? (
+                    <>
+                      <span className="ap-spinner" />
+                      Reading the form…
+                    </>
+                  ) : (
+                    <>
                       <Icon name="sparkles" />
                       Autofill this application
-                    </span>
-                    <span className="ap-scan-sub">
-                      Reads fields and drafts answers for your review
-                    </span>
-                  </>
-                )}
-              </button>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn-secondary ap-action-second"
+                  onClick={() => void tailor()}
+                  disabled={busy !== null}
+                >
+                  {busy === "tailor" ? (
+                    <>
+                      <span className="ap-spinner" />
+                      Tailoring…
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="sparkles" />
+                      Tailor resume for this job
+                    </>
+                  )}
+                </button>
+              </div>
             )}
 
             {plan && (
@@ -1424,601 +1433,3 @@ export default function AssistantApp() {
     </div>
   );
 }
-
-const STYLES = `
-  :host { all: initial; }
-  .ap-root {
-    position: fixed;
-    inset: 0;
-    z-index: 2147483646;
-    pointer-events: none;
-    font: 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #0b1220;
-    -webkit-font-smoothing: antialiased;
-  }
-  .ap-root *, .ap-root *::before, .ap-root *::after { box-sizing: border-box; }
-  .ap-root button, .ap-root select, .ap-root input, .ap-root textarea { font: inherit; }
-  .ap-root svg { display: block; }
-
-  /* Launcher */
-  .ap-launcher {
-    position: fixed;
-    right: 18px;
-    top: 18px;
-    pointer-events: auto;
-    z-index: 2147483647;
-    touch-action: none;
-    user-select: none;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    height: 46px;
-    padding: 0 17px 0 7px;
-    border: 1px solid rgba(37, 99, 235, 0.18);
-    border-radius: 999px;
-    background: #ffffff;
-    color: #0b1220;
-    font: 700 13px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    letter-spacing: -0.01em;
-    cursor: pointer;
-    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
-    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-  }
-  .ap-launcher:hover {
-    transform: translateY(-1px);
-    border-color: rgba(37, 99, 235, 0.35);
-    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22), 0 3px 8px rgba(15, 23, 42, 0.1);
-  }
-  .ap-launcher.ap-placed { right: auto; top: auto; }
-  .ap-launcher-mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: #1d4ed8;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
-  }
-  .ap-launcher-mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
-
-  /* Panel */
-  .ap-panel {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    pointer-events: auto;
-    z-index: 2147483647;
-    width: min(408px, 100vw);
-    display: flex;
-    flex-direction: column;
-    background: #f3f6fb;
-    color: #0b1220;
-    border-left: 1px solid #dfe6f0;
-    box-shadow: -24px 0 64px rgba(2, 6, 23, 0.18);
-    animation: apPanelIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .ap-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 14px 16px;
-    background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-    border-bottom: 1px solid #e3e9f2;
-  }
-  .ap-brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .ap-logo {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    overflow: hidden;
-    background: #1d4ed8;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.04);
-  }
-  .ap-logo img { width: 100%; height: 100%; display: block; object-fit: cover; }
-  .ap-brand-text { min-width: 0; }
-  .ap-brand-name { font-size: 15px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; color: #0b1220; }
-  .ap-status {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 3px;
-    font-size: 11px;
-    font-weight: 500;
-    color: #64748b;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ap-dot { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
-  .ap-dot.ok { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16); }
-  .ap-dot.bad { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14); }
-  .ap-dot.warn { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16); }
-  .ap-sep { width: 3px; height: 3px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
-  .ap-ws { overflow: hidden; text-overflow: ellipsis; color: #475569; font-weight: 600; }
-  .ap-icon-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: #64748b;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-  }
-  .ap-icon-btn:hover { background: #f1f5f9; border-color: #e2e8f0; color: #0b1220; }
-  .ap-icon-btn svg { width: 16px; height: 16px; }
-
-  .ap-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .ap-body::-webkit-scrollbar { width: 9px; }
-  .ap-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 2px solid #f3f6fb; }
-  .ap-body::-webkit-scrollbar-track { background: transparent; }
-
-  .ap-card {
-    background: #ffffff;
-    border: 1px solid #e3e9f2;
-    border-radius: 14px;
-    padding: 14px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 16px -12px rgba(15, 23, 42, 0.14);
-  }
-  .ap-skeleton { text-align: center; color: #64748b; font-size: 12px; padding: 20px 14px; }
-
-  /* Job card */
-  .ap-job {
-    position: relative;
-    padding: 15px 16px 15px 18px;
-    border-radius: 14px;
-    background: #ffffff;
-    border: 1px solid #e3e9f2;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 20px -14px rgba(15, 23, 42, 0.2);
-    overflow: hidden;
-  }
-  .ap-job::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 4px;
-    background: linear-gradient(180deg, #3b82f6, #1d4ed8 55%, #10b981);
-  }
-  .ap-job-eyebrow {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10px;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
-    color: #1d4ed8;
-  }
-  .ap-job-dot { width: 5px; height: 5px; border-radius: 50%; background: #3b82f6; }
-  .ap-job-title {
-    margin: 5px 0 7px;
-    font-size: 16px;
-    line-height: 1.28;
-    font-weight: 750;
-    letter-spacing: -0.02em;
-    color: #0b1220;
-  }
-  .ap-job-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px 12px;
-    font-size: 12px;
-    color: #475569;
-    font-weight: 500;
-  }
-  .ap-meta-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-  .ap-meta-item svg { width: 13px; height: 13px; color: #94a3b8; flex-shrink: 0; }
-
-  .ap-label {
-    font-size: 10.5px;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #64748b;
-  }
-  .ap-resume { display: flex; flex-direction: column; gap: 8px; }
-  .ap-resume-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .ap-resume-tools { display: flex; align-items: center; gap: 6px; }
-  .ap-hint { margin: 0; font-size: 11.5px; color: #64748b; line-height: 1.5; }
-  .ap-select-wrap { position: relative; }
-  .ap-select-wrap::after {
-    content: "";
-    position: absolute;
-    right: 13px;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    border-right: 1.8px solid #64748b;
-    border-bottom: 1.8px solid #64748b;
-    transform: translateY(-70%) rotate(45deg);
-    pointer-events: none;
-  }
-  .ap-select {
-    width: 100%;
-    appearance: none;
-    -webkit-appearance: none;
-    padding: 10px 34px 10px 12px;
-    border: 1px solid #d5dde9;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #0b1220;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.4;
-    cursor: pointer;
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-  }
-  .ap-select:hover:not(:disabled) { border-color: #94a3b8; }
-  .ap-select:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
-  .ap-select:disabled { opacity: 0.6; cursor: default; }
-  .ap-band {
-    flex-shrink: 0;
-    font-size: 10px;
-    font-weight: 750;
-    letter-spacing: 0.02em;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: #e0e7ff;
-    color: #3730a3;
-    text-transform: capitalize;
-  }
-  .ap-band.weak { background: #fef3c7; color: #92400e; }
-  .ap-band.medium { background: #e0f2fe; color: #075985; }
-  .ap-band.strong { background: #dcfce7; color: #166534; }
-  .ap-mini-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 9px;
-    border: 1px solid #d5dde9;
-    border-radius: 8px;
-    background: #ffffff;
-    color: #1d4ed8;
-    font: 650 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .ap-mini-btn:hover:not(:disabled) { background: #eff6ff; border-color: #bfdbfe; }
-  .ap-mini-btn:disabled { opacity: 0.55; cursor: default; }
-  .ap-mini-btn svg { width: 12px; height: 12px; }
-
-  /* Alerts */
-  .ap-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 11px 12px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    font-size: 12px;
-    line-height: 1.5;
-  }
-  .ap-alert > svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
-  .ap-alert strong { display: block; margin-bottom: 2px; font-size: 12.5px; font-weight: 700; }
-  .ap-alert p { margin: 0; }
-  .ap-alert code { font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.07); }
-  .ap-alert-detail { margin-top: 5px !important; font-size: 11.5px; opacity: 0.9; overflow-wrap: anywhere; }
-  .ap-alert-error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
-  .ap-alert-success { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-  .ap-alert-warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-  .ap-alert-info { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
-
-  /* Empty states and CTA */
-  .ap-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 28px 20px;
-    text-align: center;
-    background: #ffffff;
-    border: 1px dashed #cbd5e1;
-    border-radius: 14px;
-  }
-  .ap-empty-icon {
-    width: 42px;
-    height: 42px;
-    margin-bottom: 2px;
-    border-radius: 12px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    display: grid;
-    place-items: center;
-  }
-  .ap-empty-icon svg { width: 20px; height: 20px; }
-  .ap-empty strong { font-size: 13px; font-weight: 700; }
-  .ap-empty p { margin: 0; font-size: 11.5px; color: #64748b; line-height: 1.5; }
-
-  .ap-cta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .ap-cta-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-  }
-  .ap-cta-icon svg { width: 18px; height: 18px; }
-  .ap-cta-copy { flex: 1; min-width: 120px; }
-  .ap-cta-copy strong { display: block; font-size: 13px; font-weight: 700; }
-  .ap-cta-copy p { margin: 1px 0 0; font-size: 11.5px; color: #64748b; }
-  .ap-cta-btn { width: 100%; }
-
-  /* Buttons */
-  .ap-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    height: 40px;
-    padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    font: 650 12.5px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: transform 0.12s, box-shadow 0.15s, background 0.15s, border-color 0.15s, opacity 0.15s;
-  }
-  .ap-btn svg { width: 15px; height: 15px; }
-  .ap-btn:disabled { opacity: 0.55; cursor: default; }
-  .ap-btn:active:not(:disabled) { transform: translateY(1px); }
-  .ap-btn-primary {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    color: #fff;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
-  }
-  .ap-btn-primary:hover:not(:disabled) { box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36); }
-  .ap-btn-secondary { background: #ffffff; border-color: #d5dde9; color: #1d4ed8; }
-  .ap-btn-secondary:hover:not(:disabled) { background: #eff6ff; border-color: #bfdbfe; }
-  .ap-btn-icon {
-    width: 40px;
-    padding: 0;
-    flex-shrink: 0;
-    background: #ffffff;
-    border-color: #d5dde9;
-    color: #475569;
-  }
-  .ap-btn-icon:hover:not(:disabled) { background: #f8fafc; color: #0b1220; }
-  .ap-grow { flex: 1; }
-  .ap-scan-btn {
-    width: 100%;
-    height: auto;
-    min-height: 58px;
-    padding: 11px 15px;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 13.5px;
-    border-radius: 12px;
-  }
-  .ap-scan-inner { display: inline-flex; align-items: center; gap: 8px; }
-  .ap-scan-sub { font-size: 11px; font-weight: 500; opacity: 0.86; }
-  .ap-spinner {
-    display: inline-block;
-    width: 13px;
-    height: 13px;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: apSpin 0.7s linear infinite;
-  }
-
-  /* Tabs */
-  .ap-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    background: #e5ecf6;
-    border-radius: 12px;
-  }
-  .ap-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    height: 36px;
-    border: none;
-    border-radius: 9px;
-    background: transparent;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 650;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-  }
-  .ap-tab:hover { color: #0b1220; }
-  .ap-tab.active {
-    background: #ffffff;
-    color: #1d4ed8;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-  }
-  .ap-tab-count {
-    min-width: 21px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: #dbe3ee;
-    color: #475569;
-    font-size: 10.5px;
-    font-weight: 750;
-    text-align: center;
-  }
-  .ap-tab.active .ap-tab-count { background: #dbeafe; color: #1d4ed8; }
-  .ap-tab-count.info { background: #fef3c7; color: #92400e; }
-
-  /* Answer lists */
-  .ap-list-card { display: flex; flex-direction: column; gap: 10px; }
-  .ap-summary-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ap-sum-pill {
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 750;
-    letter-spacing: 0.01em;
-  }
-  .ap-sum-pill.ok { background: #dbeafe; color: #1d4ed8; }
-  .ap-sum-pill.warn { background: #fef3c7; color: #92400e; }
-
-  .ap-field-list { display: flex; flex-direction: column; gap: 7px; }
-  .ap-field-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 11px;
-    background: #f8fafc;
-    border: 1px solid #e8eef5;
-    border-radius: 10px;
-    transition: border-color 0.15s, background 0.15s;
-  }
-  .ap-field-row:hover { border-color: #d5dde9; background: #ffffff; }
-  .ap-field-row.ap-field-review { background: #fffbeb; border-color: #fde68a; }
-  .ap-field-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .ap-field-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: #64748b;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ap-field-value {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: #0b1220;
-    overflow-wrap: anywhere;
-  }
-  .ap-source {
-    flex-shrink: 0;
-    padding: 3px 7px;
-    border-radius: 999px;
-    font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .ap-source.rules { background: #dbeafe; color: #1d4ed8; }
-  .ap-source.template { background: #e0e7ff; color: #3730a3; }
-  .ap-source.ai { background: #fef3c7; color: #92400e; }
-  .ap-field-review .ap-source { background: #fde68a; color: #92400e; }
-
-  .ap-needs-list { display: flex; flex-direction: column; gap: 7px; }
-  .ap-need-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 11px;
-    background: #f8fafc;
-    border: 1px solid #e8eef5;
-    border-radius: 10px;
-  }
-  .ap-need-label { font-size: 12px; line-height: 1.45; color: #1e293b; font-weight: 550; }
-  .ap-need-tags { display: flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-  .ap-kind {
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: #eef2f7;
-    color: #475569;
-    font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .ap-req {
-    flex-shrink: 0;
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: #fee2e2;
-    color: #b91c1c;
-    font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .ap-opt {
-    flex-shrink: 0;
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: #eef2f7;
-    color: #64748b;
-    font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .ap-link {
-    align-self: flex-start;
-    padding: 2px 0;
-    border: none;
-    background: none;
-    color: #1d4ed8;
-    font: 650 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif;
-    cursor: pointer;
-  }
-  .ap-link:hover { text-decoration: underline; }
-
-  .ap-warnings {
-    display: flex;
-    gap: 9px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    color: #92400e;
-    font-size: 11.5px;
-    line-height: 1.5;
-  }
-  .ap-warnings > svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; }
-  .ap-warnings ul { margin: 0; padding-left: 16px; }
-  .ap-warnings li + li { margin-top: 2px; }
-
-  .ap-foot {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px 13px;
-    background: #ffffff;
-    border-top: 1px solid #e3e9f2;
-    box-shadow: 0 -8px 24px -20px rgba(15, 23, 42, 0.25);
-  }
-  .ap-actions-row { display: flex; gap: 8px; }
-  .ap-foot-hint { margin: 0; text-align: center; font-size: 10.5px; color: #64748b; }
-
-  @keyframes apSpin { to { transform: rotate(360deg); } }
-  @keyframes apPanelIn {
-    from { transform: translateX(20px); opacity: 0.6; }
-    to { transform: translateX(0); opacity: 1; }
-  }
-`;
