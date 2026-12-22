@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { APP_NAME, MESSAGES } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
-import { testPageAccess, type PageAccessResult } from "../../lib/api";
+
 import { APP_LOGO_DATA_URI } from "../../lib/brand";
 import JobCapture from "./JobCapture";
 
@@ -105,8 +105,6 @@ export default function App() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<PageAccessResult | null>(null);
-  const [testing, setTesting] = useState(false);
 
   async function refresh() {
     setError(null);
@@ -145,16 +143,6 @@ export default function App() {
     }
   }
 
-  async function handleTestPage() {
-    setTesting(true);
-    setPage(null);
-    try {
-      setPage(await testPageAccess());
-    } finally {
-      setTesting(false);
-    }
-  }
-
   const statusKey = phase === "loading" ? "loading" : (status?.status ?? "offline");
   const initial = status?.workspace?.name.trim().charAt(0).toUpperCase() || "W";
 
@@ -178,15 +166,6 @@ export default function App() {
               <span className="ws-name">{status.workspace.name}</span>
             </span>
           )}
-          <button
-            type="button"
-            className="icon-btn"
-            title="Open settings"
-            aria-label="Open settings"
-            onClick={() => openSettings()}
-          >
-            <Icon name="settings" />
-          </button>
         </div>
       </header>
 
@@ -251,29 +230,6 @@ export default function App() {
                   <Icon name="chevron" />
                 </span>
               </button>
-              <div className="quick-row">
-                <span className="quick-icon">
-                  <Icon name="screen" />
-                </span>
-                <span className="quick-copy">
-                  <strong>Page access</strong>
-                  <small>{page?.ok ? page.title : "Check that ApplyPilot can read this tab"}</small>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  onClick={() => void handleTestPage()}
-                  disabled={testing}
-                >
-                  {testing ? "Testing…" : "Test page"}
-                </button>
-              </div>
-              {page && !page.ok && (
-                <p className="error-note quick-error">
-                  <Icon name="alert" />
-                  {page.error}
-                </p>
-              )}
             </section>
 
             <p className="popup-tip">

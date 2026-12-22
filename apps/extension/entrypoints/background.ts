@@ -431,6 +431,13 @@ export default defineBackground(() => {
       return reply(getApplication(jobId), sendResponse);
     }
 
+    if (type === MESSAGES.openSettings) {
+      const hash = typeof payload.hash === "string" ? payload.hash : "";
+      void chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${hash}`) });
+      sendResponse({ ok: true });
+      return false;
+    }
+
     if (type === MESSAGES.applicationSave) {
       const jobId = payload.jobId;
       const input = payload.input;
@@ -488,6 +495,14 @@ export default defineBackground(() => {
 
     sendResponse({ ok: false, status: 400, error: `Unknown message type: ${String(type)}` });
     return false;
+  });
+
+  chrome.commands?.onCommand.addListener((command) => {
+    if (command !== "open-assistant") return;
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      if (!tab?.id) return;
+      void chrome.tabs.sendMessage(tab.id, { type: MESSAGES.panelOpen });
+    });
   });
 
   chrome.runtime.onInstalled.addListener(() => {

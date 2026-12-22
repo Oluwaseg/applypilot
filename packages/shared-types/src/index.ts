@@ -296,6 +296,7 @@ export interface SavedAnswersDto {
   transgender: string;
   disability: string;
   website: string;
+  coverLetter: string;
 }
 
 export interface AutofillPlanDto {

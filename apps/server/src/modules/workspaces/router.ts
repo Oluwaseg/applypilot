@@ -3,6 +3,7 @@ import {
   ConfigureFolderSchema,
   RegisterWorkspaceSchema,
   SavedAnswersSchema,
+  WorkspaceSettingsUpdateSchema,
   WorkspaceTokenSchema,
 } from "@applypilot/validators";
 import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
@@ -13,6 +14,7 @@ import {
   registerWorkspace,
   setRootPath,
   setSavedAnswers,
+  updateSettings,
 } from "./service.js";
 import { toWorkspaceDto } from "./dto.js";
 
@@ -59,6 +61,15 @@ workspacesRouter.put("/me/folder", requireWorkspace, async (req, res, next) => {
   try {
     const body = ConfigureFolderSchema.parse(req.body ?? {});
     res.json(await setRootPath(req.workspace!.id, body.rootPath));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.put("/me/settings", requireWorkspace, async (req, res, next) => {
+  try {
+    const body = WorkspaceSettingsUpdateSchema.parse(req.body ?? {});
+    res.json(await updateSettings(req.workspace!.id, body));
   } catch (error) {
     next(error);
   }

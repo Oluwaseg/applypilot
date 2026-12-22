@@ -70,6 +70,8 @@ export const MESSAGES = {
   documentTailored: "documents/tailored",
   applicationGet: "applications/get",
   applicationSave: "applications/save",
+  openSettings: "settings/open",
+  panelOpen: "panel/open",
 } as const;
 
 /**

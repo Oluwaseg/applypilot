@@ -9,5 +9,11 @@ export default defineConfig({
     version: APP_VERSION,
     permissions: ["storage", "activeTab", "scripting"],
     host_permissions: [`http://127.0.0.1:${API_PORT}/*`],
+    commands: {
+      "open-assistant": {
+        suggested_key: { default: "Alt+Shift+A" },
+        description: "Open the ApplyPilot assistant on this page",
+      },
+    },
   },
 });

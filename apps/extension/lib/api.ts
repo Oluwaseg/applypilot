@@ -167,6 +167,21 @@ export function setFolder(rootPath: string): Promise<RequestResult<WorkspaceDto>
   });
 }
 
+export function updateWorkspaceSettings(
+  settings: Partial<{
+    dailyLimit: number;
+    requireApproval: boolean;
+    aiEnabled: boolean;
+    matchThreshold: number;
+    timezone: string;
+  }>,
+): Promise<RequestResult<WorkspaceDto>> {
+  return authed<WorkspaceDto>("/workspaces/me/settings", {
+    method: "PUT",
+    body: JSON.stringify(settings),
+  });
+}
+
 export function getSavedAnswers(): Promise<RequestResult<SavedAnswersDto>> {
   return authed<SavedAnswersDto>("/workspaces/me/answers", { method: "GET", timeoutMs: 8000 });
 }
@@ -242,6 +257,10 @@ export function exportDocumentPdf(documentId: string): Promise<RequestResult<Doc
     method: "POST",
     timeoutMs: 60000,
   });
+}
+
+export function listApplications(): Promise<RequestResult<{ items: ApplicationDto[] }>> {
+  return authed<{ items: ApplicationDto[] }>("/applications", { method: "GET" });
 }
 
 export function getApplication(jobId: string): Promise<RequestResult<ApplicationDto>> {

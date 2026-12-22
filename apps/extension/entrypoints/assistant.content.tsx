@@ -80,6 +80,12 @@ function installRuntimeBridge(): void {
       return true;
     }
 
+    if (type === MESSAGES.panelOpen) {
+      window.dispatchEvent(new CustomEvent("applypilot:open"));
+      sendResponse({ ok: true });
+      return false;
+    }
+
     if (type === MESSAGES.getReviewResult) {
       const stored = getReviewResult();
       if (stored.error && !stored.outcome) {

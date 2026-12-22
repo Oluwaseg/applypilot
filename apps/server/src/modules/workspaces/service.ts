@@ -64,6 +64,7 @@ const EMPTY_ANSWERS: SavedAnswers = {
   transgender: "",
   disability: "",
   website: "",
+  coverLetter: "",
 };
 
 function parseAnswers(raw: string | null | undefined): SavedAnswers {
@@ -81,6 +82,7 @@ function parseAnswers(raw: string | null | undefined): SavedAnswers {
       transgender: typeof value.transgender === "string" ? value.transgender : "",
       disability: typeof value.disability === "string" ? value.disability : "",
       website: typeof value.website === "string" ? value.website : "",
+      coverLetter: typeof value.coverLetter === "string" ? value.coverLetter : "",
     };
   } catch {
     return { ...EMPTY_ANSWERS };
@@ -90,6 +92,37 @@ function parseAnswers(raw: string | null | undefined): SavedAnswers {
 export async function getSavedAnswers(workspaceId: string): Promise<SavedAnswers> {
   const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
   return parseAnswers(settings?.answersJson);
+}
+
+export async function updateSettings(
+  workspaceId: string,
+  input: Partial<{
+    dailyLimit: number;
+    requireApproval: boolean;
+    aiEnabled: boolean;
+    matchThreshold: number;
+    timezone: string;
+  }>,
+): Promise<WorkspaceDto> {
+  const updated = await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: {
+      settings: {
+        upsert: {
+          create: {
+            dailyLimit: input.dailyLimit ?? 5,
+            requireApproval: input.requireApproval ?? true,
+            aiEnabled: input.aiEnabled ?? true,
+            matchThreshold: input.matchThreshold ?? 60,
+            timezone: input.timezone ?? "UTC",
+          },
+          update: input,
+        },
+      },
+    },
+    include: { settings: true },
+  });
+  return toWorkspaceDto(updated);
 }
 
 export async function setSavedAnswers(

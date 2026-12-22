@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { APP_NAME, MESSAGES } from "@applypilot/constants";
+import { APP_NAME, MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
 import type { StatusResponse, WorkspaceDto } from "@applypilot/shared-types";
-import { getApiOrigin, getToken, setApiOrigin } from "../../lib/api";
+import { getApiOrigin, getToken, setApiOrigin, updateWorkspaceSettings } from "../../lib/api";
 import { APP_LOGO_DATA_URI } from "../../lib/brand";
 import AnswersPanel from "./AnswersPanel";
+import ApplicationsPanel from "./ApplicationsPanel";
 import DocumentsPanel from "./DocumentsPanel";
 
 function send<T>(message: unknown): Promise<T> {
@@ -17,9 +18,9 @@ const STATUS_LABEL: Record<StatusResponse["status"], string> = {
   unconfigured: "Not set up",
 };
 
-type SectionId = "general" | "answers" | "resumes";
+type SectionId = "general" | "applications" | "answers" | "resumes";
 
-function Icon({ name }: { name: "general" | "answers" | "resumes" | "refresh" | "check" | "alert" }) {
+function Icon({ name }: { name: "general" | "applications" | "answers" | "resumes" | "refresh" | "check" | "alert" }) {
   const common = {
     viewBox: "0 0 24 24",
     fill: "none",
@@ -34,6 +35,13 @@ function Icon({ name }: { name: "general" | "answers" | "resumes" | "refresh" | 
         <svg {...common}>
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <path d="M3 9h18M9 20V9" />
+        </svg>
+      );
+    case "applications":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M7 9h10M7 13h10M7 17h6" />
         </svg>
       );
     case "answers":
@@ -82,6 +90,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<SectionId>("general");
   const [checked, setChecked] = useState(false);
+  const [settingsDraft, setSettingsDraft] = useState({
+    dailyLimit: 5,
+    requireApproval: true,
+    aiEnabled: true,
+  });
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   async function refresh() {
     setError(null);
@@ -105,7 +120,7 @@ export default function App() {
   useEffect(() => {
     if (status?.status !== "connected") return;
     const hash = location.hash.replace("#", "") as SectionId;
-    if (hash === "general" || hash === "answers" || hash === "resumes") {
+    if (hash === "general" || hash === "applications" || hash === "answers" || hash === "resumes") {
       setActive(hash);
       window.requestAnimationFrame(() => {
         document.getElementById(hash)?.scrollIntoView({ block: "start" });
@@ -144,6 +159,15 @@ export default function App() {
   const connected = status?.status === "connected" && Boolean(status.workspace);
   const workspace = connected ? status!.workspace! : null;
   const statusKey = status?.status ?? null;
+
+  useEffect(() => {
+    if (!workspace) return;
+    setSettingsDraft({
+      dailyLimit: workspace.settings?.dailyLimit ?? 5,
+      requireApproval: workspace.settings?.requireApproval ?? true,
+      aiEnabled: workspace.settings?.aiEnabled ?? true,
+    });
+  }, [workspace]);
   const initial = workspace?.name.trim().charAt(0).toUpperCase() || "W";
 
   return (
@@ -163,6 +187,15 @@ export default function App() {
           >
             <Icon name="general" />
             General
+          </button>
+          <button
+            type="button"
+            className={`nav-item${active === "applications" ? " active" : ""}`}
+            onClick={() => goTo("applications")}
+            disabled={!connected}
+          >
+            <Icon name="applications" />
+            Applications
           </button>
           <button
             type="button"
@@ -240,10 +273,7 @@ export default function App() {
                   <span className="ws-logo">{initial}</span>
                   <div className="ws-profile-text">
                     <strong>{workspace.name}</strong>
-                    <span>
-                      Client workspace <span className="sep">·</span>{" "}
-                      <span className="mono">{workspace.id}</span>
-                    </span>
+                    <span>Client workspace</span>
                   </div>
                 </div>
                 <dl className="facts">
@@ -264,6 +294,87 @@ export default function App() {
                     <dd>{workspace.settings?.aiEnabled ? "Yes" : "No"}</dd>
                   </div>
                 </dl>
+                <form
+                  className="settings-form"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setSettingsSaving(true);
+                    setSettingsSaved(false);
+                    const result = await updateWorkspaceSettings(settingsDraft);
+                    setSettingsSaving(false);
+                    if (!result.ok || !result.data) {
+                      setError(result.error ?? "Could not save settings.");
+                      return;
+                    }
+                    handleWorkspace(result.data);
+                    setSettingsSaved(true);
+                    setTimeout(() => setSettingsSaved(false), 2000);
+                  }}
+                >
+                  <h3 className="group-title">Workspace settings</h3>
+                  <div className="form-grid">
+                    <label className="field" htmlFor="daily-limit">
+                      <span>Daily limit</span>
+                      <input
+                        id="daily-limit"
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={settingsDraft.dailyLimit}
+                        onChange={(event) =>
+                          setSettingsDraft((current) => ({
+                            ...current,
+                            dailyLimit: Number(event.target.value),
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field checkbox-field" htmlFor="require-approval">
+                      <input
+                        id="require-approval"
+                        type="checkbox"
+                        checked={settingsDraft.requireApproval}
+                        onChange={(event) =>
+                          setSettingsDraft((current) => ({
+                            ...current,
+                            requireApproval: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Require approval before submit</span>
+                    </label>
+                    <label className="field checkbox-field" htmlFor="ai-enabled">
+                      <input
+                        id="ai-enabled"
+                        type="checkbox"
+                        checked={settingsDraft.aiEnabled}
+                        onChange={(event) =>
+                          setSettingsDraft((current) => ({
+                            ...current,
+                            aiEnabled: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>AI enabled</span>
+                    </label>
+                  </div>
+                  <div className="form-foot">
+                    <span className={`form-note${settingsSaved ? " ok" : ""}`}>
+                      {settingsSaved ? "Settings saved." : ""}
+                    </span>
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={settingsSaving}
+                    >
+                      {settingsSaving ? "Saving…" : "Save settings"}
+                    </button>
+                  </div>
+                </form>
+                <details className="advanced">
+                  <summary>Advanced</summary>
+                  <p className="mono small">Workspace ID: {workspace.id}</p>
+                </details>
               </>
             ) : (
               <p className="muted empty-line">
@@ -274,6 +385,33 @@ export default function App() {
 
           {connected && (
             <>
+              <section className="card" id="profile">
+                <header className="card-head">
+                  <div>
+                    <h2>Browser profile</h2>
+                    <p className="card-sub">
+                      This Chrome profile is paired with the workspace above. Unpair it to start over
+                      with a new client in this profile.
+                    </p>
+                  </div>
+                </header>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={async () => {
+                    await chrome.storage.local.remove([
+                      STORAGE_KEYS.token,
+                      STORAGE_KEYS.workspaceId,
+                      STORAGE_KEYS.workspaceName,
+                      STORAGE_KEYS.lastJobId,
+                    ]);
+                    await refresh();
+                  }}
+                >
+                  Unpair this profile
+                </button>
+              </section>
+              <ApplicationsPanel />
               <AnswersPanel />
               <DocumentsPanel workspace={workspace!} onWorkspace={handleWorkspace} />
             </>

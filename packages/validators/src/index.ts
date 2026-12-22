@@ -24,6 +24,8 @@ export const WorkspaceSettingsSchema = z.object({
   timezone: z.string().min(1),
 });
 
+export const WorkspaceSettingsUpdateSchema = WorkspaceSettingsSchema.partial();
+
 export const WorkspaceSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),

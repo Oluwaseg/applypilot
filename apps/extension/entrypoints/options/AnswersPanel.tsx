@@ -12,6 +12,7 @@ const EMPTY: SavedAnswersDto = {
   transgender: "",
   disability: "",
   website: "",
+  coverLetter: "",
 };
 
 const GENDER_OPTIONS = ["Male", "Female", "Non-binary", "Decline to self-identify"];
@@ -156,6 +157,17 @@ export default function AnswersPanel() {
                   onChange={(event) => update({ website: event.target.value })}
                   placeholder="https://…"
                   maxLength={200}
+                />
+              </label>
+              <label className="field span-2" htmlFor="answer-cover-letter">
+                <span>Cover letter (text)</span>
+                <textarea
+                  id="answer-cover-letter"
+                  value={answers.coverLetter}
+                  onChange={(event) => update({ coverLetter: event.target.value })}
+                  placeholder="Paste a short cover letter draft. Used when a form asks for a cover letter in text."
+                  rows={4}
+                  maxLength={8000}
                 />
               </label>
             </div>

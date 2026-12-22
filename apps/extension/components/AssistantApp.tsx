@@ -219,6 +219,12 @@ function Icon({ name }: { name: IconName }) {
 export default function AssistantApp() {
   const [open, setOpen] = useState(false);
   const [formDetected, setFormDetected] = useState(false);
+
+  useEffect(() => {
+    const handler = () => setOpen(true);
+    window.addEventListener("applypilot:open", handler);
+    return () => window.removeEventListener("applypilot:open", handler);
+  }, []);
   const [pos, setPos] = useState<LauncherPos | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const draggedRef = useRef(false);
@@ -1338,6 +1344,13 @@ export default function AssistantApp() {
                         <p className="ap-hint">
                           Fill these directly on the page yourself before you submit.
                         </p>
+                        <button
+                          type="button"
+                          className="ap-link"
+                          onClick={() => void send({ type: MESSAGES.openSettings, hash: "#answers" })}
+                        >
+                          Open autofill answers
+                        </button>
                         <div className="ap-needs-list">
                           {visibleUnresolved.map((field) => (
                             <div key={field.fieldId} className="ap-need-row">

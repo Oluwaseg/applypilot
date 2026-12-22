@@ -262,6 +262,9 @@ function inferSavedAnswer(
   ) {
     return pick(answers.website, "savedWebsite", "text");
   }
+  if (/cover (letter|note)|letter of (application|interest)/i.test(text)) {
+    return pick(answers.coverLetter, "savedCoverLetter", "text");
+  }
   return null;
 }
 
@@ -363,6 +366,7 @@ export async function planAutofill(
     transgender: "",
     disability: "",
     website: "",
+    coverLetter: "",
   };
   if (settings?.answersJson) {
     try {
