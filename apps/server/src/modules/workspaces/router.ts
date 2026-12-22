@@ -23,6 +23,7 @@ import {
   updateSettings,
 } from "./service.js";
 import { toWorkspaceDto } from "./dto.js";
+import { pickFolder } from "../../lib/folderPicker.js";
 
 export const workspacesRouter = Router();
 
@@ -106,6 +107,16 @@ workspacesRouter.put("/me/folder", requireWorkspace, async (req, res, next) => {
   try {
     const body = ConfigureFolderSchema.parse(req.body ?? {});
     res.json(await setRootPath(req.workspace!.id, body.rootPath));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.post("/me/pick-folder", requireWorkspace, async (req, res, next) => {
+  try {
+    req.setTimeout(0);
+    const path = await pickFolder();
+    res.json({ path });
   } catch (error) {
     next(error);
   }

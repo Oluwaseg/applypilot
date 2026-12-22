@@ -50,6 +50,7 @@ export const MESSAGES = {
   documentsList: "documents/list",
   documentsScan: "documents/scan",
   folderSet: "workspace/set-folder",
+  folderPick: "workspace/pick-folder",
   documentOverride: "documents/override",
   documentsMerge: "documents/merge",
   documentSplit: "documents/split",

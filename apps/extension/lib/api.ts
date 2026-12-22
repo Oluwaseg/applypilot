@@ -167,6 +167,14 @@ export function setFolder(rootPath: string): Promise<RequestResult<WorkspaceDto>
   });
 }
 
+export function pickFolder(): Promise<RequestResult<{ path: string | null }>> {
+  return authed<{ path: string | null }>("/workspaces/me/pick-folder", {
+    method: "POST",
+    body: JSON.stringify({}),
+    timeoutMs: 120000,
+  });
+}
+
 export function updateWorkspaceSettings(
   settings: Partial<{
     dailyLimit: number;

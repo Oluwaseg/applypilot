@@ -21,6 +21,7 @@ import {
   registerWorkspace,
   scanDocuments,
   setFolder,
+  pickFolder,
   splitDocument,
   tailorDocument,
   exportDocumentPdf,
@@ -295,6 +296,10 @@ export default defineBackground(() => {
         return false;
       }
       return reply(setFolder(rootPath.trim()), sendResponse);
+    }
+
+    if (type === MESSAGES.folderPick) {
+      return reply(pickFolder(), sendResponse);
     }
 
     if (type === MESSAGES.documentOverride) {

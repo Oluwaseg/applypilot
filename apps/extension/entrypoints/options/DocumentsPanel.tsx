@@ -69,14 +69,16 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
     else setBusy(null);
   }, [load, workspace.rootPath]);
 
-  async function handleSaveAndScan() {
+  async function handleSaveAndScan(nextFolder?: string) {
+    const target = (nextFolder ?? folder).trim();
+    if (!target) return;
     setError(null);
     setNotice(null);
     setBusy("folder");
 
     const saved = await send<WorkspaceDto>({
       type: MESSAGES.folderSet,
-      rootPath: folder.trim(),
+      rootPath: target,
     });
     if (!saved.ok || !saved.data) {
       setBusy(null);
@@ -84,8 +86,23 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
       return;
     }
 
+    if (nextFolder) setFolder(saved.data.rootPath ?? target);
     onWorkspace(saved.data);
-    await runScan(saved.data.rootPath ?? folder.trim());
+    await runScan(saved.data.rootPath ?? target);
+  }
+
+  async function handleBrowse() {
+    setError(null);
+    setNotice(null);
+    setBusy("browse");
+    const result = await send<{ path: string | null }>({ type: MESSAGES.folderPick });
+    setBusy(null);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Could not open the folder picker");
+      return;
+    }
+    if (!result.data.path) return;
+    await handleSaveAndScan(result.data.path);
   }
 
   async function runScan(rootPath = workspace.rootPath) {
@@ -135,6 +152,14 @@ export default function DocumentsPanel({ workspace, onWorkspace }: DocumentsPane
               placeholder="/home/you/Documents/Client Name"
               spellCheck={false}
             />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void handleBrowse()}
+              disabled={busy !== null}
+            >
+              {busy === "browse" ? "Opening…" : "Browse"}
+            </button>
             <button
               type="button"
               className="btn btn-primary"
