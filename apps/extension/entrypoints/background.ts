@@ -447,15 +447,24 @@ export default defineBackground(() => {
         sendResponse({ ok: false, status: 400, error: "Document id is required" });
         return false;
       }
-      void listTailoredDocuments(documentId).then((response) => {
-        sendResponse({
-          ok: response.ok,
-          status: response.status,
-          data: { items: response.data ?? [] },
-          error: response.error,
+      void listTailoredDocuments(documentId)
+        .then((response) => {
+          sendResponse({
+            ok: response.ok,
+            status: response.status,
+            data: { items: response.data ?? [] },
+            error: response.error,
+          });
+        })
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            status: 0,
+            data: { items: [] },
+            error: error instanceof Error ? error.message : "Unknown error",
+          });
         });
-      });
-      return false;
+      return true;
     }
 
     if (type === MESSAGES.documentExportPdf) {
@@ -477,6 +486,7 @@ export default defineBackground(() => {
       return reply(tailorDocument(documentId, jobId), sendResponse);
     }
 
+    sendResponse({ ok: false, status: 400, error: `Unknown message type: ${String(type)}` });
     return false;
   });
 

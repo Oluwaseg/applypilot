@@ -43,7 +43,11 @@ async function send<T>(message: unknown): Promise<T> {
     throw new Error(CONTEXT_INVALIDATED_MESSAGE);
   }
   try {
-    return (await chrome.runtime.sendMessage(message)) as T;
+    const response = (await chrome.runtime.sendMessage(message)) as T | undefined;
+    if (response === undefined) {
+      throw new Error("The ApplyPilot background did not respond. Refresh the page and try again.");
+    }
+    return response;
   } catch (error) {
     if (isExtensionContextInvalidated(error)) {
       throw new Error(CONTEXT_INVALIDATED_MESSAGE);
@@ -435,11 +439,15 @@ export default function AssistantApp() {
     void send<RequestResult<{ items: DocumentDto[] }>>({
       type: MESSAGES.documentTailored,
       documentId: selected.documentId,
-    }).then((response) => {
-      if (!alive) return;
-      if (response.ok && response.data) setTailoredHistory(response.data.items);
-      else setTailoredHistory([]);
-    });
+    })
+      .then((response) => {
+        if (!alive) return;
+        if (response.ok && response.data) setTailoredHistory(response.data.items);
+        else setTailoredHistory([]);
+      })
+      .catch(() => {
+        if (alive) setTailoredHistory([]);
+      });
     return () => {
       alive = false;
     };
