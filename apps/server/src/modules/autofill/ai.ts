@@ -92,6 +92,28 @@ function buildUserPrompt(fields: FormFieldInput[], context: DraftContext): strin
     .join("\n");
 }
 
+/** Fixes the JSON mistakes free router models make most often: trailing
+ *  commas and raw newlines/tabs inside string values. */
+function repairJson(text: string): string {
+  const withoutTrailingCommas = text.replace(/,\s*([}\]])/g, "$1");
+  return withoutTrailingCommas.replace(/"(?:[^"\\]|\\.)*"/g, (match) =>
+    match.replace(/[\u0000-\u001f]/g, (char) => {
+      if (char === "\n") return "\\n";
+      if (char === "\r") return "\\r";
+      if (char === "\t") return "\\t";
+      return `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    }),
+  );
+}
+
+function parseJsonLoose(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(repairJson(text));
+  }
+}
+
 /** Reads the JSON object from a reply, allowing code fences or a short
  *  preamble around it. */
 function extractJson(content: string): unknown {
@@ -100,7 +122,7 @@ function extractJson(content: string): unknown {
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
   try {
-    return JSON.parse(trimmed);
+    return parseJsonLoose(trimmed);
   } catch {
     // Fall through to the outermost object in the text.
   }
@@ -108,7 +130,7 @@ function extractJson(content: string): unknown {
   const end = trimmed.lastIndexOf("}");
   if (start >= 0 && end > start) {
     try {
-      return JSON.parse(trimmed.slice(start, end + 1));
+      return parseJsonLoose(trimmed.slice(start, end + 1));
     } catch {
       // Fall through to the error below.
     }
@@ -119,9 +141,10 @@ function extractJson(content: string): unknown {
 async function callOnce(
   fields: FormFieldInput[],
   context: DraftContext,
+  timeoutMs: number,
 ): Promise<AiFieldGuess[]> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), env.aiTimeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${env.aiBaseUrl}/chat/completions`, {
       method: "POST",
@@ -182,6 +205,12 @@ async function callOnce(
   }
 }
 
+export interface InterpretOptions {
+  attempts?: number;
+  timeoutMs?: number;
+  deadlineAt?: number;
+}
+
 /**
  * Bounded retry, then the caller degrades to "ambiguous fields stay empty".
  * Only descriptors and non-contact profile hints are sent.
@@ -189,18 +218,21 @@ async function callOnce(
 export async function interpretAmbiguousFields(
   fields: FormFieldInput[],
   context: DraftContext,
+  options: InterpretOptions = {},
 ): Promise<AiFieldGuess[]> {
   if (fields.length === 0) return [];
   let lastError: unknown = null;
   // Routed models sometimes return only reasoning text, bad JSON or a 5xx.
   // Allow a third fast retry, but keep the total under the extension's 45s
   // plan request timeout (two full 20s timeouts already take 40s).
-  const attempts = env.aiTimeoutMs <= 22000 ? 3 : 1;
+  const attempts = options.attempts ?? (env.aiTimeoutMs <= 22000 ? 3 : 1);
+  const timeoutMs = options.timeoutMs ?? env.aiTimeoutMs;
   const startedAt = Date.now();
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (attempt > 0 && Date.now() - startedAt > 34000) break;
+    if (options.deadlineAt && Date.now() > options.deadlineAt) break;
     try {
-      return await callOnce(fields, context);
+      return await callOnce(fields, context, timeoutMs);
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : "";

@@ -15,7 +15,7 @@ import {
 import { prisma } from "../../db/prisma.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { getDocumentDto } from "../documents/service.js";
-import { interpretAmbiguousFields, type DraftContext } from "./ai.js";
+import { interpretAmbiguousFields, type AiFieldGuess, type DraftContext } from "./ai.js";
 import {
   fieldText,
   matchFieldRule,
@@ -483,6 +483,7 @@ export async function planAutofill(
       };
 
       try {
+        const aiStartedAt = Date.now();
         // Split into small batches and run them concurrently: the router's
         // latency dominates, and one big prompt is both slow and less reliable.
         const batches: FormFieldInput[][] = [];
@@ -498,14 +499,71 @@ export async function planAutofill(
           result.status === "fulfilled" ? result.value : [],
         );
 
-        if (results.some((result) => result.status === "rejected")) {
+        // A failed batch usually comes from one long or malformed reply. Retry
+        // it in smaller pieces while the plan request still has time, so one
+        // bad reply does not leave a whole group of questions empty.
+        const failedBatches = results.flatMap((result, index) =>
+          result.status === "rejected" ? [batches[index]!] : [],
+        );
+        let retryFailed = false;
+        if (failedBatches.length > 0 && Date.now() - aiStartedAt < 30000) {
+          const retries = failedBatches.flatMap((batch) => {
+            const pieces: FormFieldInput[][] = [];
+            for (let index = 0; index < batch.length; index += 4) {
+              pieces.push(batch.slice(index, index + 4));
+            }
+            return pieces;
+          });
+          const retryResults = await Promise.allSettled(
+            retries.map((batch) =>
+              interpretAmbiguousFields(batch, context, {
+                attempts: 1,
+                timeoutMs: 12000,
+                deadlineAt: aiStartedAt + 41000,
+              }),
+            ),
+          );
+          const failedPieces: FormFieldInput[][] = [];
+          retryResults.forEach((result, index) => {
+            if (result.status === "fulfilled") guesses.push(...result.value);
+            else failedPieces.push(retries[index]!);
+          });
+          // One last pass, one question at a time: a single short prompt is
+          // the most likely to come back as valid JSON from a free router.
+          if (failedPieces.length > 0 && Date.now() - aiStartedAt < 38000) {
+            const singleFields = failedPieces.flat();
+            const singleResults = await Promise.allSettled(
+              singleFields.map((field) =>
+                interpretAmbiguousFields([field], context, {
+                  attempts: 1,
+                  timeoutMs: 10000,
+                  deadlineAt: aiStartedAt + 44000,
+                }),
+              ),
+            );
+            for (const result of singleResults) {
+              if (result.status === "fulfilled") guesses.push(...result.value);
+              else retryFailed = true;
+            }
+          } else {
+            retryFailed = true;
+          }
+        } else if (failedBatches.length > 0) {
+          retryFailed = true;
+        }
+
+        if (retryFailed) {
           warnings.push(
             "Some AI field suggestions were unavailable; those questions were left empty",
           );
         }
 
-        const byId = new Map(ambiguous.map((field) => [field.fieldId, field]));
+        const guessById = new Map<string, AiFieldGuess>();
         for (const guess of guesses) {
+          if (!guessById.has(guess.fieldId)) guessById.set(guess.fieldId, guess);
+        }
+        const byId = new Map(ambiguous.map((field) => [field.fieldId, field]));
+        for (const guess of guessById.values()) {
           const field = byId.get(guess.fieldId);
           if (!field) continue;
 

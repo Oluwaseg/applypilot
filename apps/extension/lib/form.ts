@@ -283,42 +283,127 @@ function labelFromAria(element: HTMLElement, root: ParentNode): string {
     .join(" ");
 }
 
+const FIELD_CONTROL_QUERY =
+  "input, select, textarea, [role='combobox'], [role='radiogroup'], [contenteditable='true']";
+
+/** Placeholder text that repeats the widget kind instead of naming the field
+ *  ("Select", "Search", "Drop or select ..."). It must not win over a real
+ *  question heading next to the field. */
+const GENERIC_LABEL_PATTERN =
+  /^(select|select one|select an option|select a value|choose|choose one|please select|search|start typing|type to search|type here|upload|upload file|upload a file|attach|attach file|drop or select.*|drop file here|drag and drop.*|browse.*|enter manually)$/i;
+
+function isGenericLabel(text: string): boolean {
+  const key = cleanText(text)
+    .toLowerCase()
+    .replace(/[.:*]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return key.length === 0 || GENERIC_LABEL_PATTERN.test(key);
+}
+
+function headingLabelText(node: Element): string {
+  if (node.matches("button, a, [role='button'], script, style")) return "";
+  const text = cleanText(node.textContent, 400)
+    .replace(/^\s*\*+\s*/, "")
+    .replace(/\s*\*+\s*$/, "")
+    .trim();
+  if (!text || text.length > 300) return "";
+  return text;
+}
+
+function visibleControlCount(container: Element): number {
+  let count = 0;
+  for (const control of Array.from(container.querySelectorAll(FIELD_CONTROL_QUERY))) {
+    if (isInsideOwnUi(control)) continue;
+    if (control instanceof HTMLInputElement) {
+      const type = (control.type || "text").toLowerCase();
+      if (["hidden", "submit", "button", "reset", "image"].includes(type)) continue;
+      if (control.disabled || control.hasAttribute("disabled")) continue;
+      if (!isVisible(control) && type !== "file") continue;
+      count += 1;
+      continue;
+    }
+    if (control instanceof HTMLElement && isVisible(control)) count += 1;
+  }
+  return count;
+}
+
+/** Form builders such as Rippling put each custom question in its own block:
+ *  the question text sits above the field wrapper (often as a plain <p> that
+ *  is not linked by aria-labelledby or for/id). Look at headings that come
+ *  just before this field while the enclosing block still holds only this
+ *  one control. */
+function nearbyBlockHeading(element: HTMLElement): string {
+  if (
+    element instanceof HTMLInputElement &&
+    (element.type === "radio" || element.type === "checkbox")
+  ) {
+    return "";
+  }
+  let branch: HTMLElement = element;
+  let container: HTMLElement | null = element.parentElement;
+  for (let depth = 0; depth < 10 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
+    if (visibleControlCount(container) > 1) break;
+    for (const child of Array.from(container.children)) {
+      if (child === branch || child.contains(element)) break;
+      if (child.getAttribute("aria-hidden") === "true") continue;
+      if (child.querySelector(FIELD_CONTROL_QUERY)) continue;
+      const text = headingLabelText(child);
+      if (text && !isGenericLabel(text)) return text;
+    }
+    branch = container;
+    container = container.parentElement;
+  }
+  return "";
+}
+
 function labelFor(element: HTMLElement, root: ParentNode): string {
   const fromAria = labelFromAria(element, root);
-  if (fromAria) return fromAria;
+  if (fromAria && !isGenericLabel(fromAria)) return fromAria;
 
   const ariaLabel = cleanText(element.getAttribute("aria-label"));
-  if (ariaLabel) return ariaLabel;
+  if (ariaLabel && !isGenericLabel(ariaLabel)) return ariaLabel;
 
   const id = element.getAttribute("id");
   if (id) {
     const explicit = root.querySelector(`label[for="${CSS.escape(id)}"]`);
     const text = cleanText(explicit?.textContent);
-    if (text) return text;
+    if (text && !isGenericLabel(text)) return text;
   }
+
+  // Rippling-style field blocks: the label or custom question is a heading
+  // just above the field (for uploads the real name is "Résumé", not the
+  // "Drop or select ..." text inside the button).
+  const heading = nearbyBlockHeading(element);
+  if (heading) return heading;
 
   const wrapping = element.closest("label");
   if (wrapping) {
     // Use the label's own heading when it also wraps help text or a widget
     // (for example Lever wraps the location dropdown inside its label).
-    const heading = cleanText(
+    const wrappedHeading = cleanText(
       wrapping.querySelector(".application-label, [class*='field-label'], [class*='question-label']")
         ?.textContent,
     );
-    const wrapped = heading || cleanText(wrapping.textContent);
-    if (wrapped) return wrapped;
+    const wrapped = wrappedHeading || cleanText(wrapping.textContent);
+    if (wrapped && !isGenericLabel(wrapped)) return wrapped;
   }
 
   // File dropzones (Workday) hide the real input and put the name in a
   // heading above it. Prefer that heading over "Drop file here" text.
   if (element instanceof HTMLInputElement && element.type === "file") {
-    const heading = uploadHeadingLabel(element);
-    if (heading) return heading;
+    const uploadHeading = uploadHeadingLabel(element);
+    if (uploadHeading) return uploadHeading;
   }
 
   const previous = element.previousElementSibling;
   const adjacent = cleanText(previous?.textContent);
-  if (adjacent && !(element instanceof HTMLInputElement && element.type === "file" && /drop|select file|choose file|browse/i.test(adjacent))) {
+  if (
+    adjacent &&
+    !isGenericLabel(adjacent) &&
+    !(element instanceof HTMLInputElement && element.type === "file" && /drop|select file|choose file|browse/i.test(adjacent))
+  ) {
     return adjacent;
   }
 
@@ -326,14 +411,16 @@ function labelFor(element: HTMLElement, root: ParentNode): string {
   // the input without a for/id link. Use it before falling back to a placeholder
   // such as "Start typing...".
   const nearby = nearbyQuestionLabel(element);
-  if (nearby) return nearby;
+  if (nearby && !isGenericLabel(nearby)) return nearby;
 
   if (element instanceof HTMLInputElement && element.type === "file") {
-    const heading = uploadHeadingLabel(element);
-    if (heading) return heading;
+    const uploadHeading = uploadHeadingLabel(element);
+    if (uploadHeading) return uploadHeading;
   }
 
-  return cleanText(element.getAttribute("placeholder"));
+  const placeholder = cleanText(element.getAttribute("placeholder"));
+  if (placeholder && !isGenericLabel(placeholder)) return placeholder;
+  return fromAria || ariaLabel || placeholder;
 }
 
 /** A file dropzone often has its name in a heading inside the block
@@ -361,7 +448,7 @@ function nearbyQuestionLabel(element: HTMLElement): string {
     if (container.tagName === "FORM" || container.tagName === "BODY") break;
     // Only trust a label that belongs to this single control; otherwise the
     // search would climb into a parent and borrow another field's label.
-    if (container.querySelectorAll("input, select, textarea, [role='combobox']").length > 1) break;
+    if (visibleControlCount(container) > 1) break;
     for (const label of Array.from(container.querySelectorAll("label"))) {
       if (label.contains(element)) continue;
       const forId = label.getAttribute("for");
@@ -459,6 +546,47 @@ function radioChoiceOptions(element: HTMLInputElement, root: ParentNode): Option
 
 function optionText(box: HTMLInputElement): string {
   return cleanText(labelFor(box, document), 300);
+}
+
+/** Custom radio groups (Rippling and similar) use role="radiogroup" with
+ *  clickable role="radio" cards and a hidden native radio inside each. */
+function isRoleRadioGroup(element: Element): boolean {
+  return (
+    element instanceof HTMLElement &&
+    (element.getAttribute("role") ?? "").toLowerCase() === "radiogroup" &&
+    element.querySelectorAll('[role="radio"]').length >= 2
+  );
+}
+
+function roleRadioOptionLabel(node: HTMLElement, root: ParentNode): string {
+  return cleanText(
+    labelFromAria(node, root) ||
+      node.querySelector("p, span")?.textContent ||
+      node.textContent,
+    300,
+  );
+}
+
+/** The dial-code dropdown inside a phone field is a widget of the phone
+ *  field, not a separate question. */
+function isPhoneDialCodeCombobox(element: HTMLElement): boolean {
+  if (element.closest('[data-testid*="phone"][data-testid*="code"]')) return true;
+  let container: HTMLElement | null = element.parentElement;
+  for (let depth = 0; depth < 10 && container; depth += 1) {
+    if (container.tagName === "FORM" || container.tagName === "BODY") break;
+    const tel = container.querySelector(
+      'input[type="tel"], input[inputmode="tel"], [data-testid*="phone_number"] input',
+    );
+    if (tel && tel !== element) {
+      const heading = cleanText(
+        container.querySelector('label, span[id$="-label"], [class*="label"]')?.textContent,
+        120,
+      );
+      return !/country|dial/i.test(heading);
+    }
+    container = container.parentElement;
+  }
+  return false;
 }
 
 interface CheckboxGroup {
@@ -1077,6 +1205,9 @@ async function detectLocal(): Promise<DetectOutcome> {
     let type = "text";
     let options: OptionChoice[] = [];
     if (combobox) {
+      // The phone field's country dial-code selector has only "Search" as a
+      // label and must not be filled with the phone number or listed as a gap.
+      if (isGenericLabel(choiceLabel(element, root)) && isPhoneDialCodeCombobox(element)) return;
       tag = "select";
       type = isMultiCombobox(element) ? "select-multiple" : "select-one";
     } else if (element instanceof HTMLSelectElement) {
@@ -1161,6 +1292,31 @@ async function detectLocal(): Promise<DetectOutcome> {
               return { value: text, label: text };
             }),
             false,
+          );
+          continue;
+        }
+        if (isRoleRadioGroup(element)) {
+          const radios = Array.from(element.querySelectorAll<HTMLElement>('[role="radio"]'));
+          const options = radios.map((radio) => {
+            const label = roleRadioOptionLabel(radio, root);
+            const value = cleanText(radio.getAttribute("data-value"), 300) || label;
+            return { value: value || label, label: label || value };
+          });
+          const question =
+            nearbyBlockHeading(element) ||
+            nearbyQuestionLabel(element) ||
+            groupQuestion(element) ||
+            cleanText(element.getAttribute("aria-label"));
+          pushGroup(
+            element,
+            question,
+            "radio",
+            options,
+            element.getAttribute("aria-required") === "true" ||
+              radios.some(
+                (radio) =>
+                  radio.getAttribute("aria-required") === "true" || radio.hasAttribute("required"),
+              ),
           );
           continue;
         }
@@ -1698,6 +1854,33 @@ function setCheckbox(element: HTMLInputElement, value: string): boolean {
   return element.checked === wanted;
 }
 
+async function setRoleRadioGroup(element: HTMLElement, value: string): Promise<boolean> {
+  const radios = Array.from(element.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const wanted = labelKey(value);
+  if (!wanted) return false;
+  const choices = radios.map((radio) => ({
+    radio,
+    label: labelKey(labelFromAria(radio, document) || cleanText(radio.textContent)),
+    value: labelKey(radio.getAttribute("data-value") ?? ""),
+  }));
+  const match =
+    choices.find((choice) => choice.label === wanted || choice.value === wanted) ??
+    choices.find(
+      (choice) =>
+        (choice.label && (choice.label.includes(wanted) || wanted.includes(choice.label))) ||
+        (choice.value && (choice.value.includes(wanted) || wanted.includes(choice.value))),
+    );
+  if (!match) return false;
+  match.radio.click();
+  await sleep(120);
+  if (match.radio.getAttribute("aria-checked") !== "true") fireMouseSequence(match.radio);
+  await sleep(120);
+  return (
+    match.radio.getAttribute("aria-checked") === "true" ||
+    choices.some((choice) => choice.radio.getAttribute("aria-checked") === "true")
+  );
+}
+
 function setCheckboxGroup(element: HTMLElement, value: string): boolean {
   const boxes = Array.from(element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
   const wanted = value
@@ -1792,7 +1975,7 @@ function restampFields(): void {
       if (element.hasAttribute("data-applypilot-ui")) continue;
       const shadow = (element as HTMLElement).shadowRoot;
       if (shadow) visit(shadow);
-      if (element instanceof HTMLElement && (groupRoots.has(element) || buttonGroupFor(element))) {
+      if (element instanceof HTMLElement && (groupRoots.has(element) || buttonGroupFor(element) || isRoleRadioGroup(element))) {
         counter += 1;
         element.setAttribute(FIELD_ID_ATTRIBUTE, `ap-${counter}`);
         continue;
@@ -1875,7 +2058,8 @@ function isChoiceElement(element: HTMLElement): boolean {
   return (
     isComboboxElement(element) ||
     element instanceof HTMLSelectElement ||
-    (element instanceof HTMLInputElement && element.type === "radio")
+    (element instanceof HTMLInputElement && element.type === "radio") ||
+    isRoleRadioGroup(element)
   );
 }
 
@@ -1886,7 +2070,7 @@ function liveFieldCandidates(): HTMLElement[] {
       if (isOwnUiHost(element) || element.hasAttribute("data-applypilot-ui")) continue;
       const shadow = (element as HTMLElement).shadowRoot;
       if (shadow) visit(shadow);
-      if (!(element instanceof HTMLElement) || !isFieldElement(element)) continue;
+      if (!(element instanceof HTMLElement) || (!isFieldElement(element) && !isRoleRadioGroup(element))) continue;
       if (!isVisible(element)) continue;
       result.push(element);
     }
@@ -1999,6 +2183,8 @@ async function fillLocal(payload: FillRequestPayload): Promise<FillOutcome> {
         ok = setCheckboxGroup(element, mapping.value);
       } else if (mapping.type === "button-group") {
         ok = await setButtonGroup(element, mapping.value);
+      } else if (isRoleRadioGroup(element)) {
+        ok = await setRoleRadioGroup(element, mapping.value);
       } else if (isComboboxElement(element) && !(element instanceof HTMLSelectElement)) {
         ok = await setComboboxValue(
           element,
