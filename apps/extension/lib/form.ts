@@ -1651,9 +1651,73 @@ function dispatchValueEvents(element: HTMLElement): void {
   // blur when no suggestion was picked.
 }
 
+function selectEditableContents(element: HTMLElement): void {
+  element.focus?.();
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    try {
+      element.select();
+    } catch {
+      // Selection is a best-effort helper for the insert command below.
+    }
+    return;
+  }
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+/** Real text insertion fires the native input path that rich editors and
+ *  controlled React inputs listen to. */
+function insertTextViaCommand(element: HTMLElement, value: string): boolean {
+  try {
+    selectEditableContents(element);
+    // execCommand fires the trusted input event that page editors listen to.
+    return document.execCommand("insertText", false, value);
+  } catch {
+    return false;
+  }
+}
+
+function editableText(element: HTMLElement): string {
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    return element.value;
+  }
+  return element.innerText ?? element.textContent ?? "";
+}
+
+function editableMatches(element: HTMLElement, value: string): boolean {
+  const shrink = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+  const actual = shrink(editableText(element));
+  const wanted = shrink(value);
+  if (!actual) return false;
+  if (actual === wanted) return true;
+  if (wanted.length < 3 || actual.length < 3) return false;
+  return actual.startsWith(wanted) || wanted.startsWith(actual) || actual.includes(wanted);
+}
+
 async function setNativeValue(element: HTMLElement, value: string): Promise<boolean> {
+  const isTextControl =
+    element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  if (!isTextControl && element.isContentEditable) {
+    if (!setNativeValueNow(element, value) || !editableMatches(element, value)) {
+      insertTextViaCommand(element, value);
+    }
+    // Rich-text editors update their own state (and DOM) asynchronously.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      if (editableMatches(element, value)) return true;
+      await sleep(250);
+    }
+    return editableMatches(element, value);
+  }
+  if (!isTextControl) return false;
   if (setNativeValueNow(element, value)) return true;
-  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return false;
+  // A controlled input can refuse the value setter but accept a real text
+  // insertion command.
+  insertTextViaCommand(element, value);
+  if (editableMatches(element, value)) return true;
   // Some widgets (Lever's location box) clear the field while they resolve
   // the address, then fill it in with a longer form. Poll briefly before
   // reporting a failure.
