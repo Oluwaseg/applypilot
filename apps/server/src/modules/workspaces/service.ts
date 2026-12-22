@@ -91,9 +91,112 @@ function parseAnswers(raw: string | null | undefined): SavedAnswers {
   }
 }
 
+interface AnswerSetContainer {
+  activeSet: string;
+  sets: Record<string, SavedAnswers>;
+}
+
+function emptyContainer(): AnswerSetContainer {
+  return { activeSet: "default", sets: { default: { ...EMPTY_ANSWERS } } };
+}
+
+function parseAnswerSets(raw: string | null | undefined): AnswerSetContainer {
+  if (!raw) return emptyContainer();
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (
+      value &&
+      typeof value === "object" &&
+      "sets" in (value as Record<string, unknown>) &&
+      "activeSet" in (value as Record<string, unknown>)
+    ) {
+      const container = value as AnswerSetContainer;
+      const sets: Record<string, SavedAnswers> = {};
+      for (const [name, answers] of Object.entries(container.sets ?? {})) {
+        sets[name] = {
+          ...EMPTY_ANSWERS,
+          ...(answers && typeof answers === "object" ? answers : {}),
+        } as SavedAnswers;
+      }
+      if (Object.keys(sets).length === 0) sets.default = { ...EMPTY_ANSWERS };
+      const activeSet =
+        typeof container.activeSet === "string" && sets[container.activeSet]
+          ? container.activeSet
+          : (Object.keys(sets)[0] ?? "default");
+      return { activeSet, sets };
+    }
+    // Legacy single-set data: wrap it as the default set.
+    const legacy = parseAnswers(raw);
+    return { activeSet: "default", sets: { default: legacy } };
+  } catch {
+    return emptyContainer();
+  }
+}
+
 export async function getSavedAnswers(workspaceId: string): Promise<SavedAnswers> {
   const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
-  return parseAnswers(settings?.answersJson);
+  const container = parseAnswerSets(settings?.answersJson);
+  return container.sets[container.activeSet] ?? { ...EMPTY_ANSWERS };
+}
+
+export async function listAnswerSets(workspaceId: string): Promise<{ activeSet: string; sets: string[] }> {
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  const container = parseAnswerSets(settings?.answersJson);
+  return { activeSet: container.activeSet, sets: Object.keys(container.sets) };
+}
+
+export async function setActiveAnswerSet(workspaceId: string, name: string): Promise<{ activeSet: string; sets: string[] }> {
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  const container = parseAnswerSets(settings?.answersJson);
+  if (!container.sets[name]) {
+    container.sets[name] = { ...EMPTY_ANSWERS };
+  }
+  container.activeSet = name;
+  const json = JSON.stringify(container);
+  await prisma.workspaceSettings.upsert({
+    where: { workspaceId },
+    create: { workspaceId, answersJson: json },
+    update: { answersJson: json },
+  });
+  return { activeSet: container.activeSet, sets: Object.keys(container.sets) };
+}
+
+export async function createAnswerSet(
+  workspaceId: string,
+  name: string,
+  answers?: SavedAnswers,
+): Promise<{ activeSet: string; sets: string[] }> {
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  const container = parseAnswerSets(settings?.answersJson);
+  container.sets[name] = answers ? { ...EMPTY_ANSWERS, ...answers } : { ...EMPTY_ANSWERS };
+  const json = JSON.stringify(container);
+  await prisma.workspaceSettings.upsert({
+    where: { workspaceId },
+    create: { workspaceId, answersJson: json },
+    update: { answersJson: json },
+  });
+  return { activeSet: container.activeSet, sets: Object.keys(container.sets) };
+}
+
+export async function deleteAnswerSet(
+  workspaceId: string,
+  name: string,
+): Promise<{ activeSet: string; sets: string[] }> {
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  const container = parseAnswerSets(settings?.answersJson);
+  if (name === "default") {
+    throw new Error("Cannot delete the default answer set.");
+  }
+  delete container.sets[name];
+  if (container.activeSet === name) container.activeSet = "default";
+  if (!container.sets.default) container.sets.default = { ...EMPTY_ANSWERS };
+  const json = JSON.stringify(container);
+  await prisma.workspaceSettings.upsert({
+    where: { workspaceId },
+    create: { workspaceId, answersJson: json },
+    update: { answersJson: json },
+  });
+  return { activeSet: container.activeSet, sets: Object.keys(container.sets) };
 }
 
 export async function updateSettings(
@@ -131,13 +234,16 @@ export async function setSavedAnswers(
   workspaceId: string,
   answers: SavedAnswers,
 ): Promise<SavedAnswers> {
-  const json = JSON.stringify(answers);
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  const container = parseAnswerSets(settings?.answersJson);
+  container.sets[container.activeSet] = { ...EMPTY_ANSWERS, ...answers };
+  const json = JSON.stringify(container);
   await prisma.workspaceSettings.upsert({
     where: { workspaceId },
     create: { workspaceId, answersJson: json },
     update: { answersJson: json },
   });
-  return answers;
+  return container.sets[container.activeSet] ?? { ...EMPTY_ANSWERS };
 }
 
 export async function exportWorkspace(workspaceId: string): Promise<Record<string, unknown>> {
@@ -158,7 +264,7 @@ export async function exportWorkspace(workspaceId: string): Promise<Record<strin
           timezone: workspace.settings.timezone,
         }
       : null,
-    answers: parseAnswers(workspace.settings?.answersJson),
+    answers: await getSavedAnswers(workspaceId),
     jobs: workspace.jobs.map((job) => ({
       id: job.id,
       title: job.title,

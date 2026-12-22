@@ -186,6 +186,43 @@ export function getSavedAnswers(): Promise<RequestResult<SavedAnswersDto>> {
   return authed<SavedAnswersDto>("/workspaces/me/answers", { method: "GET", timeoutMs: 8000 });
 }
 
+export function listAnswerSets(): Promise<RequestResult<{ activeSet: string; sets: string[] }>> {
+  return authed<{ activeSet: string; sets: string[] }>("/workspaces/me/answer-sets", {
+    method: "GET",
+    timeoutMs: 8000,
+  });
+}
+
+export function setActiveAnswerSet(
+  name: string,
+): Promise<RequestResult<{ activeSet: string; sets: string[] }>> {
+  return authed<{ activeSet: string; sets: string[] }>("/workspaces/me/answer-sets/active", {
+    method: "PUT",
+    body: JSON.stringify({ name }),
+    timeoutMs: 8000,
+  });
+}
+
+export function createAnswerSet(
+  name: string,
+  answers?: SavedAnswersDto,
+): Promise<RequestResult<{ activeSet: string; sets: string[] }>> {
+  return authed<{ activeSet: string; sets: string[] }>("/workspaces/me/answer-sets", {
+    method: "POST",
+    body: JSON.stringify({ name, answers }),
+    timeoutMs: 8000,
+  });
+}
+
+export function deleteAnswerSet(
+  name: string,
+): Promise<RequestResult<{ activeSet: string; sets: string[] }>> {
+  return authed<{ activeSet: string; sets: string[] }>(`/workspaces/me/answer-sets/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    timeoutMs: 8000,
+  });
+}
+
 export function saveSavedAnswers(
   answers: SavedAnswersDto,
 ): Promise<RequestResult<SavedAnswersDto>> {

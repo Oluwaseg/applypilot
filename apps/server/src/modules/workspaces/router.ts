@@ -10,10 +10,14 @@ import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
 import { requireWorkspace } from "../../middleware/workspace.js";
 import { badRequest } from "../../lib/errors.js";
 import {
+  createAnswerSet,
+  deleteAnswerSet,
   exportWorkspace,
   getSavedAnswers,
   importWorkspace,
+  listAnswerSets,
   registerWorkspace,
+  setActiveAnswerSet,
   setRootPath,
   setSavedAnswers,
   updateSettings,
@@ -54,6 +58,45 @@ workspacesRouter.put("/me/answers", requireWorkspace, async (req, res, next) => 
   try {
     const body = SavedAnswersSchema.parse(req.body ?? {});
     res.json(await setSavedAnswers(req.workspace!.id, body));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.get("/me/answer-sets", requireWorkspace, async (req, res, next) => {
+  try {
+    res.json(await listAnswerSets(req.workspace!.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.put("/me/answer-sets/active", requireWorkspace, async (req, res, next) => {
+  try {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name) throw badRequest("Answer set name is required");
+    res.json(await setActiveAnswerSet(req.workspace!.id, name));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.post("/me/answer-sets", requireWorkspace, async (req, res, next) => {
+  try {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name) throw badRequest("Answer set name is required");
+    const answers = req.body?.answers;
+    res.status(201).json(await createAnswerSet(req.workspace!.id, name, answers));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.delete("/me/answer-sets/:name", requireWorkspace, async (req, res, next) => {
+  try {
+    const name = req.params.name;
+    if (!name) throw badRequest("Answer set name is required");
+    res.json(await deleteAnswerSet(req.workspace!.id, name));
   } catch (error) {
     next(error);
   }

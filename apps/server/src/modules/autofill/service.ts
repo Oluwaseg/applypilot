@@ -15,6 +15,7 @@ import {
 import { prisma } from "../../db/prisma.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { getDocumentDto } from "../documents/service.js";
+import { getSavedAnswers } from "../workspaces/service.js";
 import { interpretAmbiguousFields, type AiFieldGuess, type DraftContext } from "./ai.js";
 import {
   fieldText,
@@ -355,8 +356,7 @@ export async function planAutofill(
   if (input.jobId && !job) throw notFound("Job not found");
 
   const values = resolveCandidateValues(document.profile);
-  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
-  let savedAnswers: SavedAnswers = {
+  let savedAnswers: SavedAnswers = await getSavedAnswers(workspaceId).catch(() => ({
     salaryExpectation: "",
     gender: "",
     hispanicLatino: "",
@@ -367,15 +367,7 @@ export async function planAutofill(
     disability: "",
     website: "",
     coverLetter: "",
-  };
-  if (settings?.answersJson) {
-    try {
-      const parsed = SavedAnswersSchema.safeParse(JSON.parse(settings.answersJson));
-      if (parsed.success) savedAnswers = parsed.data;
-    } catch {
-      // Ignore malformed saved answers; fields stay unresolved.
-    }
-  }
+  }));
   const warnings: string[] = [];
   const entries = new Map<string, Entry>();
   const unresolved = new Map<string, AutofillUnresolvedDto>();
@@ -563,6 +555,7 @@ export async function planAutofill(
     ambiguous.push(field);
   }
 
+  const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
   if (ambiguous.length > 0) {
     if (settings?.aiEnabled ?? true) {
       const context: DraftContext = {

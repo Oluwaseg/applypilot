@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import type { SavedAnswersDto } from "@applypilot/shared-types";
-import { getSavedAnswers, saveSavedAnswers } from "../../lib/api";
+import {
+  createAnswerSet,
+  deleteAnswerSet,
+  getSavedAnswers,
+  listAnswerSets,
+  saveSavedAnswers,
+  setActiveAnswerSet,
+} from "../../lib/api";
 
 const EMPTY: SavedAnswersDto = {
   salaryExpectation: "",
@@ -75,24 +82,75 @@ export default function AnswersPanel() {
   const [busy, setBusy] = useState<string | null>("load");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [sets, setSets] = useState<string[]>(["default"]);
+  const [activeSet, setActiveSet] = useState<string>("default");
+  const [newSetName, setNewSetName] = useState("");
+
+  async function loadAnswers() {
+    setBusy("load");
+    const [setsResult, answersResult] = await Promise.all([listAnswerSets(), getSavedAnswers()]);
+    setBusy(null);
+    if (setsResult.ok && setsResult.data) {
+      setSets(setsResult.data.sets);
+      setActiveSet(setsResult.data.activeSet);
+    }
+    if (!answersResult.ok || !answersResult.data) {
+      setError(answersResult.error ?? "Could not load your answers.");
+      return;
+    }
+    const next = { ...EMPTY, ...answersResult.data };
+    setAnswers(next);
+    setInitial(next);
+  }
 
   useEffect(() => {
-    void getSavedAnswers().then((result) => {
-      setBusy(null);
-      if (!result.ok || !result.data) {
-        setError(result.error ?? "Could not load your answers.");
-        return;
-      }
-      const next = { ...EMPTY, ...result.data };
-      setAnswers(next);
-      setInitial(next);
-    });
+    void loadAnswers();
   }, []);
 
   function update(patch: Partial<SavedAnswersDto>) {
     setSaved(false);
     setError(null);
     setAnswers((current) => ({ ...current, ...patch }));
+  }
+
+  async function handleSwitchSet(name: string) {
+    setError(null);
+    const result = await setActiveAnswerSet(name);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Could not switch answer set.");
+      return;
+    }
+    setActiveSet(result.data.activeSet);
+    setSets(result.data.sets);
+    await loadAnswers();
+  }
+
+  async function handleCreateSet() {
+    const name = newSetName.trim();
+    if (!name) return;
+    setError(null);
+    const result = await createAnswerSet(name, answers);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Could not create answer set.");
+      return;
+    }
+    setNewSetName("");
+    setSets(result.data.sets);
+    setActiveSet(result.data.activeSet);
+    await loadAnswers();
+  }
+
+  async function handleDeleteSet(name: string) {
+    if (name === "default") return;
+    setError(null);
+    const result = await deleteAnswerSet(name);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Could not delete answer set.");
+      return;
+    }
+    setSets(result.data.sets);
+    setActiveSet(result.data.activeSet);
+    await loadAnswers();
   }
 
   async function handleSave(event: React.FormEvent) {
@@ -127,6 +185,50 @@ export default function AnswersPanel() {
           </p>
         </div>
       </header>
+
+      <div className="set-manager">
+        <label className="field" htmlFor="answer-set">
+          <span>Answer set</span>
+          <select
+            id="answer-set"
+            value={activeSet}
+            onChange={(event) => void handleSwitchSet(event.target.value)}
+            disabled={busy !== null}
+          >
+            {sets.map((name) => (
+              <option key={name} value={name}>
+                {name}{name === "default" ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {activeSet !== "default" && (
+          <button
+            type="button"
+            className="ghost small"
+            onClick={() => void handleDeleteSet(activeSet)}
+            disabled={busy !== null}
+          >
+            Delete set
+          </button>
+        )}
+        <div className="new-set">
+          <input
+            value={newSetName}
+            onChange={(event) => setNewSetName(event.target.value)}
+            placeholder="New set name"
+            maxLength={40}
+          />
+          <button
+            type="button"
+            className="ghost small"
+            onClick={() => void handleCreateSet()}
+            disabled={busy !== null || !newSetName.trim()}
+          >
+            Create set
+          </button>
+        </div>
+      </div>
 
       {busy === "load" ? (
         <div className="loading-lines" aria-label="Loading answers">
