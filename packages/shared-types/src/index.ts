@@ -292,6 +292,10 @@ export interface SavedAnswersDto {
   hispanicLatino: string;
   raceEthnicity: string;
   veteranStatus: string;
+  sexualOrientation: string;
+  transgender: string;
+  disability: string;
+  website: string;
 }
 
 export interface AutofillPlanDto {

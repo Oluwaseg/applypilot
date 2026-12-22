@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -298,6 +299,28 @@ async function groupFromPaths(
   };
 }
 
+/**
+ * Tailored copies are written under <root>/tailored/. If the candidate deletes
+ * those files, drop the matching database rows so they stop appearing in the
+ * tailoring history, the match list and the resume picker.
+ */
+export async function cleanupMissingTailoredDocuments(workspaceId: string): Promise<number> {
+  const documents = await prisma.document.findMany({ where: { workspaceId } });
+  const marker = `${path.sep}tailored${path.sep}`;
+  let removed = 0;
+  for (const document of documents) {
+    const paths = [document.sourcePath, document.pdfPath, document.docxPath].filter(
+      (value): value is string => typeof value === "string" && value.length > 0,
+    );
+    if (paths.length === 0) continue;
+    if (!paths.some((value) => value.includes(marker))) continue;
+    if (paths.some((value) => existsSync(value))) continue;
+    await prisma.document.delete({ where: { id: document.id } });
+    removed += 1;
+  }
+  return removed;
+}
+
 export async function scanWorkspace(workspaceId: string, rootPath: string): Promise<ScanResultDto> {
   const resolved = await assertDirectory(rootPath);
   const output = await scanFolder(resolved);
@@ -340,6 +363,9 @@ export async function scanWorkspace(workspaceId: string, rootPath: string): Prom
       await prisma.document.delete({ where: { id: document.id } });
     }
   }
+  // A tailored copy the candidate deleted from tailored/ must not stay in the
+  // history, the match list or the resume picker.
+  await cleanupMissingTailoredDocuments(workspaceId);
 
   const items = await listDocuments(workspaceId);
   return {

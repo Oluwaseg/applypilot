@@ -140,34 +140,127 @@ function inferChoiceDefault(field: FormFieldInput, values: Record<string, string
  * EEO self-identification). These are the candidate's own words, so they are
  * not guessed and not flagged for review.
  */
+type SavedAnswerKind = "gender" | "yesno" | "race" | "orientation" | "text";
+
+/**
+ * Forms word the same self-identification answer in different ways:
+ * "Male" vs "Man", "I am not a protected veteran" vs "No". These variants
+ * are only tried after the saved answer itself fails to match an option, so
+ * the candidate's own wording always wins when the form uses it.
+ */
+function savedAnswerVariants(answer: string, kind: SavedAnswerKind): string[] {
+  const value = answer.trim().toLowerCase();
+  if (!value) return [];
+  const variants: string[] = [];
+  const add = (...items: string[]) => variants.push(...items);
+
+  const decline =
+    /(decline|prefer not|wish to answer|don't wish|do not wish|not to answer|not to disclose|rather not)/.test(
+      value,
+    );
+  if (decline) {
+    add(
+      "Decline to self-identify",
+      "I don't wish to answer",
+      "I prefer not to answer",
+      "Prefer not to answer",
+      "Decline",
+      "Not disclosed",
+    );
+    return variants;
+  }
+
+  if (kind === "gender") {
+    add("Male", "Man", "Female", "Woman", "Non-binary", "Nonbinary");
+  } else if (kind === "race") {
+    add(
+      "Black or African American",
+      "Black",
+      "African American",
+      "Black/African American",
+    );
+  } else if (kind === "orientation") {
+    add("Heterosexual", "Straight", "Gay", "Lesbian", "Gay or Lesbian", "Bisexual");
+  } else if (kind === "yesno") {
+    const negative =
+      /(^no\b)|(\bnot\b)|(\bnever\b)|(\bdo not\b)|(\bdon't\b)|(\bnone\b)/.test(value) &&
+      !/^non/.test(value);
+    if (negative) {
+      add(
+        "No",
+        "I am not a veteran",
+        "Not a veteran",
+        "I am not a protected veteran",
+        "I do not have a disability",
+        "No, I do not have a disability",
+        "I am not Hispanic or Latino",
+        "Not Hispanic or Latino",
+        "I am not transgender",
+      );
+    } else {
+      add(
+        "Yes",
+        "I am a veteran",
+        "I am a protected veteran",
+        "I am Hispanic or Latino",
+        "I do have a disability",
+        "Yes, I have a disability",
+        "I am transgender",
+      );
+    }
+  }
+  return variants;
+}
+
 function inferSavedAnswer(
   field: FormFieldInput,
   answers: SavedAnswers,
 ): { value: string; matchedField: string } | null {
   const text = questionText(field);
   const choice = isChoiceField(field);
-  const pick = (answer: string, matchedField: string) => {
+  const pick = (answer: string, matchedField: string, kind: SavedAnswerKind = "yesno") => {
     if (!answer) return null;
+    if (!choice) return { value: answer, matchedField };
     // Multi-select groups and button groups must match the saved answer
     // closely; a loose match could tick "Veteran" for a non-veteran.
     const strict = field.type === "checkbox-group" || field.type === "button-group";
-    const value = choice ? resolveOption(field.options, answer, strict) : answer;
-    return value ? { value, matchedField } : null;
+    const direct = resolveOption(field.options, answer, strict);
+    if (direct) return { value: direct, matchedField };
+    for (const candidate of savedAnswerVariants(answer, kind)) {
+      const value = resolveOption(field.options, candidate, strict);
+      if (value) return { value, matchedField };
+    }
+    return null;
   };
   if (/(salary|compensation|pay expectation|desired (pay|salary)|expected pay|hourly rate)/i.test(text)) {
     return pick(answers.salaryExpectation, "savedSalary");
   }
+  if (/sexual orientation|\blgbtq?\b/i.test(text)) {
+    return pick(answers.sexualOrientation, "savedOrientation", "orientation");
+  }
+  if (/transgender/i.test(text)) {
+    return pick(answers.transgender, "savedTransgender", "yesno");
+  }
+  if (/disabilit|chronic condition|substantially limits one or more/i.test(text)) {
+    return pick(answers.disability, "savedDisability", "yesno");
+  }
   if (/\bgender\b|\bsex\b/i.test(text) && !/(sexual orientation)/i.test(text)) {
-    return pick(answers.gender, "savedGender");
+    return pick(answers.gender, "savedGender", "gender");
   }
   if (/hispanic|latino/i.test(text)) {
-    return pick(answers.hispanicLatino, "savedHispanic");
+    return pick(answers.hispanicLatino, "savedHispanic", "yesno");
   }
-  if (/\bveteran\b/i.test(text)) {
-    return pick(answers.veteranStatus, "savedVeteran");
+  if (/\bveteran\b|armed forces|military service/i.test(text)) {
+    return pick(answers.veteranStatus, "savedVeteran", "yesno");
   }
-  if (/\brace\b|ethnicity/i.test(text)) {
-    return pick(answers.raceEthnicity, "savedRace");
+  if (/\brace\b|racial|ethnicity|\bethnic\b/i.test(text)) {
+    return pick(answers.raceEthnicity, "savedRace", "race");
+  }
+  if (
+    /^(personal )?(website|web site|portfolio|site|url)\b/i.test(text.trim()) &&
+    !/(company|linkedin|github|job)/i.test(text)
+  ) {
+    return pick(answers.website, "savedWebsite", "text");
   }
   return null;
 }
@@ -266,6 +359,10 @@ export async function planAutofill(
     hispanicLatino: "",
     raceEthnicity: "",
     veteranStatus: "",
+    sexualOrientation: "",
+    transgender: "",
+    disability: "",
+    website: "",
   };
   if (settings?.answersJson) {
     try {

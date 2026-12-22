@@ -10,7 +10,7 @@ import type {
 } from "@applypilot/shared-types";
 import { prisma } from "../../db/prisma.js";
 import { ApiError, badRequest, notFound } from "../../lib/errors.js";
-import { listDocuments } from "../documents/service.js";
+import { cleanupMissingTailoredDocuments, listDocuments } from "../documents/service.js";
 import { extractRequirementsWithAi } from "./ai.js";
 import { extractRequirementsWithRules } from "./rules.js";
 import { buildResumeEvidence, type ResumeEvidence } from "./vocabulary.js";
@@ -184,6 +184,7 @@ function toMatchRunDto(row: JobMatchRun): MatchRunDto {
 
 export async function runMatch(workspaceId: string, jobId: string): Promise<MatchRunDto> {
   await loadJob(workspaceId, jobId);
+  await cleanupMissingTailoredDocuments(workspaceId);
   const requirements = await getRequirements(workspaceId, jobId, "auto", false);
   const [evidences, requirementRow] = await Promise.all([
     loadEvidence(workspaceId),
@@ -214,11 +215,32 @@ export async function getLatestMatch(
   jobId: string,
 ): Promise<MatchRunDto | null> {
   await loadJob(workspaceId, jobId);
+  await cleanupMissingTailoredDocuments(workspaceId);
   const row = await prisma.jobMatchRun.findFirst({
     where: { workspaceId, jobId },
     orderBy: { createdAt: "desc" },
   });
-  return row ? toMatchRunDto(row) : null;
+  if (!row) return null;
+  const run = toMatchRunDto(row);
+  // Hide results for resumes that were deleted from the folder or from
+  // tailored/ after the run was saved.
+  const existing = await prisma.document.findMany({
+    where: { workspaceId },
+    select: { id: true },
+  });
+  const existingIds = new Set(existing.map((document) => document.id));
+  const results = run.results.filter((result) => existingIds.has(result.documentId));
+  const selectedDocumentId =
+    run.selectedDocumentId && existingIds.has(run.selectedDocumentId)
+      ? run.selectedDocumentId
+      : null;
+  return {
+    ...run,
+    results,
+    bestDocumentId: results[0]?.documentId ?? null,
+    selectedDocumentId,
+    selectionSource: selectedDocumentId ? run.selectionSource : null,
+  };
 }
 
 export async function selectDocument(

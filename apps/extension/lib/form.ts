@@ -1,3 +1,5 @@
+import { APP_LOGO_DATA_URI } from "./brand";
+
 export interface DetectedField {
   fieldId: string;
   tag: "input" | "select" | "textarea" | "contenteditable";
@@ -2518,52 +2520,52 @@ export async function reviewAndFillForm(payload: {
       inset: 0;
       display: flex;
       justify-content: flex-end;
-      background: rgba(15, 23, 42, 0.38);
-      backdrop-filter: blur(2px);
-      font: 13px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #0f172a;
+      background: rgba(2, 6, 23, 0.45);
+      backdrop-filter: blur(3px);
+      font: 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0b1220;
       letter-spacing: normal;
       text-align: left;
       animation: apFade 0.16s ease-out;
     }
     .drawer {
-      width: min(480px, 100vw);
+      width: min(500px, 100vw);
       height: 100%;
       display: flex;
       flex-direction: column;
-      background: #f8fafc;
-      box-shadow: -24px 0 70px rgba(15, 23, 42, 0.28);
-      animation: apSlide 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+      background: #f3f6fb;
+      box-shadow: -24px 0 70px rgba(2, 6, 23, 0.3);
+      animation: apSlide 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 18px 20px;
+      padding: 17px 20px;
       background: #fff;
-      border-bottom: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e3e9f2;
     }
     .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .logo {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #0f766e, #0d9488);
-      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      overflow: hidden;
+      background: #1d4ed8;
       display: grid;
       place-items: center;
       flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.04);
     }
-    .logo svg { width: 19px; height: 19px; }
-    .title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .logo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .title { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -0.02em; }
     .sub { margin: 2px 0 0; font-size: 11.5px; color: #64748b; }
     .icon-btn {
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       border: 1px solid transparent;
-      border-radius: 8px;
+      border-radius: 10px;
       background: transparent;
       color: #64748b;
       display: grid;
@@ -2571,7 +2573,7 @@ export async function reviewAndFillForm(payload: {
       cursor: pointer;
       flex-shrink: 0;
     }
-    .icon-btn:hover { background: #f1f5f9; color: #0f172a; }
+    .icon-btn:hover { background: #f1f5f9; border-color: #e2e8f0; color: #0b1220; }
     .icon-btn svg { width: 17px; height: 17px; }
     .body {
       flex: 1;
@@ -2581,20 +2583,20 @@ export async function reviewAndFillForm(payload: {
       flex-direction: column;
       gap: 12px;
     }
-    .body::-webkit-scrollbar { width: 8px; }
-    .body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .body::-webkit-scrollbar { width: 9px; }
+    .body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 2px solid #f3f6fb; }
     .note {
       display: flex;
       gap: 9px;
       align-items: flex-start;
       font-size: 11.5px;
-      color: #475569;
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
+      color: #1e40af;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 11px;
       padding: 10px 12px;
     }
-    .note svg { width: 15px; height: 15px; color: #0f766e; flex-shrink: 0; margin-top: 1px; }
+    .note svg { width: 15px; height: 15px; color: #1d4ed8; flex-shrink: 0; margin-top: 1px; }
     .fields { display: flex; flex-direction: column; gap: 10px; }
     .field-card {
       display: flex;
@@ -2602,9 +2604,9 @@ export async function reviewAndFillForm(payload: {
       gap: 8px;
       padding: 12px 14px;
       background: #fff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      border: 1px solid #e3e9f2;
+      border-radius: 13px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 16px -14px rgba(15, 23, 42, 0.18);
     }
     .field-card.ai { border-color: #fcd34d; background: linear-gradient(180deg, #fffdf5, #fff); }
     .field-card.has-error {
@@ -2623,18 +2625,18 @@ export async function reviewAndFillForm(payload: {
       justify-content: space-between;
       gap: 8px;
     }
-    .field-label { font-size: 12.5px; font-weight: 650; line-height: 1.35; color: #0f172a; }
+    .field-label { font-size: 12.5px; font-weight: 650; line-height: 1.4; color: #0b1220; }
     .badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
-      font-size: 9.5px;
-      font-weight: 700;
+      font-size: 9px;
+      font-weight: 750;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      padding: 2px 7px;
+      padding: 3px 8px;
       border-radius: 999px;
       white-space: nowrap;
     }
-    .badge.rules { background: #e6f4f1; color: #0f766e; }
+    .badge.rules { background: #dbeafe; color: #1d4ed8; }
     .badge.template { background: #e0e7ff; color: #3730a3; }
     .badge.ai { background: #fef3c7; color: #92400e; }
     .badge.review { background: #fee2e2; color: #991b1b; }
@@ -2642,32 +2644,32 @@ export async function reviewAndFillForm(payload: {
       width: 100%;
       min-height: 38px;
       padding: 9px 11px;
-      border: 1px solid #cbd5e1;
-      border-radius: 9px;
+      border: 1px solid #d5dde9;
+      border-radius: 10px;
       background: #fff;
-      color: #0f172a;
+      color: #0b1220;
       font: inherit;
       outline: none;
       resize: vertical;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
     textarea.control { min-height: 78px; }
-    .control:focus { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15); }
+    .control:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
     .resume-card {
       display: flex;
       align-items: center;
       gap: 12px;
       padding: 12px 14px;
       background: #fff;
-      border: 1px dashed #cbd5e1;
-      border-radius: 12px;
+      border: 1px dashed #b6c4d8;
+      border-radius: 13px;
     }
     .resume-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
       background: #eff6ff;
-      color: #2563eb;
+      color: #1d4ed8;
       display: grid;
       place-items: center;
       flex-shrink: 0;
@@ -2699,39 +2701,39 @@ export async function reviewAndFillForm(payload: {
       gap: 10px;
       padding: 14px 20px 18px;
       background: #fff;
-      border-top: 1px solid #e2e8f0;
+      border-top: 1px solid #e3e9f2;
     }
     .actions { display: flex; gap: 10px; }
     .btn {
       flex: 1;
-      height: 40px;
-      border-radius: 10px;
-      font: 600 13px/1 inherit;
+      height: 42px;
+      border-radius: 11px;
+      font: 650 13px/1 inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: transform 0.12s, box-shadow 0.15s, opacity 0.15s;
+      transition: transform 0.12s, box-shadow 0.15s, opacity 0.15s, background 0.15s;
     }
     .btn:active:not(:disabled) { transform: translateY(1px); }
     .btn:disabled { opacity: 0.55; cursor: default; }
-    .btn-ghost { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+    .btn-ghost { background: #fff; border: 1px solid #d5dde9; color: #334155; }
     .btn-ghost:hover:not(:disabled) { background: #f8fafc; }
     .btn-primary {
-      background: linear-gradient(135deg, #0f766e, #0d9488);
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
       border: 1px solid transparent;
       color: #fff;
-      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.25);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
     }
-    .btn-primary:hover:not(:disabled) { box-shadow: 0 6px 18px rgba(13, 148, 136, 0.32); }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36); }
     .foot-note { margin: 0; text-align: center; font-size: 11px; color: #64748b; }
     @keyframes apFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes apSlide {
       from { transform: translateX(24px); opacity: 0; }
       to { transform: translateX(0); opacity: 1; }
     }
-  `;
+`;
   shadow.appendChild(style);
 
   const overlay = document.createElement("div");
@@ -2741,7 +2743,7 @@ export async function reviewAndFillForm(payload: {
       <div class="head">
         <div class="brand">
           <div class="logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <img src="${APP_LOGO_DATA_URI}" alt="" />
           </div>
           <div>
             <h2 class="title">Review &amp; fill</h2>

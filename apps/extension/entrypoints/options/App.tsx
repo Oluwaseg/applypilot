@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MESSAGES } from "@applypilot/constants";
 import type { StatusResponse, WorkspaceDto } from "@applypilot/shared-types";
 import { getApiOrigin, getToken, setApiOrigin } from "../../lib/api";
+import { APP_LOGO_DATA_URI } from "../../lib/brand";
 import AnswersPanel from "./AnswersPanel";
 import DocumentsPanel from "./DocumentsPanel";
 
@@ -63,12 +64,15 @@ export default function App() {
 
   return (
     <main className="page">
-      <header>
-        <h1>ApplyPilot</h1>
-        <p className="muted">
-          Settings for <strong>this Chrome profile</strong>. Each profile is one client
-          workspace and shares nothing with the others.
-        </p>
+      <header className="page-head">
+        <img className="page-logo" src={APP_LOGO_DATA_URI} alt="" />
+        <div>
+          <h1>ApplyPilot <span className="page-tag">Settings</span></h1>
+          <p className="muted">
+            Settings for <strong>this Chrome profile</strong>. Each profile is one client
+            workspace and shares nothing with the others.
+          </p>
+        </div>
       </header>
 
       <section className="card">

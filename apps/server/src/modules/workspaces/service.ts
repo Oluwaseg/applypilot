@@ -60,6 +60,10 @@ const EMPTY_ANSWERS: SavedAnswers = {
   hispanicLatino: "",
   raceEthnicity: "",
   veteranStatus: "",
+  sexualOrientation: "",
+  transgender: "",
+  disability: "",
+  website: "",
 };
 
 function parseAnswers(raw: string | null | undefined): SavedAnswers {
@@ -72,6 +76,11 @@ function parseAnswers(raw: string | null | undefined): SavedAnswers {
       hispanicLatino: typeof value.hispanicLatino === "string" ? value.hispanicLatino : "",
       raceEthnicity: typeof value.raceEthnicity === "string" ? value.raceEthnicity : "",
       veteranStatus: typeof value.veteranStatus === "string" ? value.veteranStatus : "",
+      sexualOrientation:
+        typeof value.sexualOrientation === "string" ? value.sexualOrientation : "",
+      transgender: typeof value.transgender === "string" ? value.transgender : "",
+      disability: typeof value.disability === "string" ? value.disability : "",
+      website: typeof value.website === "string" ? value.website : "",
     };
   } catch {
     return { ...EMPTY_ANSWERS };

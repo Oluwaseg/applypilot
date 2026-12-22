@@ -8,6 +8,10 @@ const EMPTY: SavedAnswersDto = {
   hispanicLatino: "",
   raceEthnicity: "",
   veteranStatus: "",
+  sexualOrientation: "",
+  transgender: "",
+  disability: "",
+  website: "",
 };
 
 const GENDER_OPTIONS = ["Male", "Female", "Non-binary", "Decline to self-identify"];
@@ -26,6 +30,14 @@ const VETERAN_OPTIONS = [
   "I am not a protected veteran",
   "I am a protected veteran",
   "I don't wish to answer",
+];
+const ORIENTATION_OPTIONS = [
+  "Heterosexual",
+  "Gay",
+  "Lesbian",
+  "Bisexual",
+  "Queer",
+  "Decline to self-identify",
 ];
 
 function Select({
@@ -93,6 +105,8 @@ export default function AnswersPanel() {
     setSaved(true);
   }
 
+  const keepKnown = (options: string[], value: string) => (options.includes(value) ? value : "");
+
   return (
     <section className="card">
       <div className="row between">
@@ -100,7 +114,7 @@ export default function AnswersPanel() {
         <span className="muted small">Used on application forms</span>
       </div>
       <p className="muted">
-        Your own answers for salary and voluntary self-identification questions. The
+        Your own answers for salary, website and voluntary self-identification questions. The
         assistant fills these only when a form asks for them. Leave a field at “Not set” to
         fill it yourself on each form.
       </p>
@@ -119,33 +133,64 @@ export default function AnswersPanel() {
               maxLength={120}
             />
           </label>
+          <label className="answer-field" htmlFor="answer-website">
+            <span>Website / portfolio</span>
+            <input
+              id="answer-website"
+              value={answers.website}
+              onChange={(event) => update({ website: event.target.value })}
+              placeholder="https://…"
+              maxLength={200}
+            />
+          </label>
           <Select
             id="answer-gender"
             label="Gender"
-            value={GENDER_OPTIONS.includes(answers.gender) ? answers.gender : ""}
+            value={keepKnown(GENDER_OPTIONS, answers.gender)}
             options={GENDER_OPTIONS}
             onChange={(gender) => update({ gender })}
           />
           <Select
             id="answer-hispanic"
             label="Are you Hispanic/Latino?"
-            value={YES_NO_OPTIONS.includes(answers.hispanicLatino) ? answers.hispanicLatino : ""}
+            value={keepKnown(YES_NO_OPTIONS, answers.hispanicLatino)}
             options={YES_NO_OPTIONS}
             onChange={(hispanicLatino) => update({ hispanicLatino })}
           />
           <Select
             id="answer-race"
             label="Race and ethnicity"
-            value={RACE_OPTIONS.includes(answers.raceEthnicity) ? answers.raceEthnicity : ""}
+            value={keepKnown(RACE_OPTIONS, answers.raceEthnicity)}
             options={RACE_OPTIONS}
             onChange={(raceEthnicity) => update({ raceEthnicity })}
           />
           <Select
             id="answer-veteran"
             label="Veteran status"
-            value={VETERAN_OPTIONS.includes(answers.veteranStatus) ? answers.veteranStatus : ""}
+            value={keepKnown(VETERAN_OPTIONS, answers.veteranStatus)}
             options={VETERAN_OPTIONS}
             onChange={(veteranStatus) => update({ veteranStatus })}
+          />
+          <Select
+            id="answer-orientation"
+            label="Sexual orientation"
+            value={keepKnown(ORIENTATION_OPTIONS, answers.sexualOrientation)}
+            options={ORIENTATION_OPTIONS}
+            onChange={(sexualOrientation) => update({ sexualOrientation })}
+          />
+          <Select
+            id="answer-transgender"
+            label="Do you identify as transgender?"
+            value={keepKnown(YES_NO_OPTIONS, answers.transgender)}
+            options={YES_NO_OPTIONS}
+            onChange={(transgender) => update({ transgender })}
+          />
+          <Select
+            id="answer-disability"
+            label="Disability or chronic condition"
+            value={keepKnown(YES_NO_OPTIONS, answers.disability)}
+            options={YES_NO_OPTIONS}
+            onChange={(disability) => update({ disability })}
           />
 
           {error && <p className="error">{error}</p>}

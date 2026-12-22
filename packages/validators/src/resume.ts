@@ -117,6 +117,10 @@ export const SavedAnswersSchema = z.object({
   hispanicLatino: z.string().trim().max(120).default(""),
   raceEthnicity: z.string().trim().max(120).default(""),
   veteranStatus: z.string().trim().max(120).default(""),
+  sexualOrientation: z.string().trim().max(120).default(""),
+  transgender: z.string().trim().max(120).default(""),
+  disability: z.string().trim().max(120).default(""),
+  website: z.string().trim().max(200).default(""),
 });
 
 export type SavedAnswers = z.infer<typeof SavedAnswersSchema>;

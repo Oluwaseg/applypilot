@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { APP_NAME, MESSAGES } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
 import { testPageAccess, type PageAccessResult } from "../../lib/api";
+import { APP_LOGO_DATA_URI } from "../../lib/brand";
 import JobCapture from "./JobCapture";
 
 type Phase = "loading" | "ready";
@@ -132,7 +133,7 @@ export default function App() {
       <header className="head">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <Icon name="shield" />
+            <img src={APP_LOGO_DATA_URI} alt="" />
           </span>
           <div>
             <div className="brand-name">{APP_NAME}</div>
