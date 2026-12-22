@@ -214,6 +214,29 @@ function comboboxShell(element: Element): ParentNode {
 function isVisible(element: HTMLElement): boolean {
   if (element.hidden) return false;
   if (element.getAttribute("aria-hidden") === "true") return false;
+  // Custom dropdowns (Paylocity and similar) keep a hidden native <select>
+  // next to the visible text box. Treat anything that is not actually shown
+  // as hidden so it is not detected as a second field.
+  let current: HTMLElement | null = element;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (current.getAttribute("aria-hidden") === "true") return false;
+    try {
+      const style = window.getComputedStyle(current);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.visibility === "collapse" ||
+        Number.parseFloat(style.opacity || "1") === 0
+      ) {
+        return false;
+      }
+    } catch {
+      // getComputedStyle can throw on detached nodes; fall through to rect check.
+    }
+    const rect = current.getBoundingClientRect();
+    if (depth === 0 && (rect.width === 0 || rect.height === 0)) return false;
+    current = current.parentElement;
+  }
   return element.getClientRects().length > 0;
 }
 
@@ -1329,6 +1352,38 @@ async function detectLocal(): Promise<DetectOutcome> {
   };
 
   visit(document);
+
+  // Paylocity-style custom dropdowns render a hidden native <select> next to
+  // the visible text box. Its label is the question plus the selected value
+  // (for example "CountryUnited States"), so it shows up as a duplicate.
+  // Drop a field whose label is just another field's label followed by one of
+  // their option values.
+  const normalizedLabel = (value: string): string =>
+    normalizeText(value).replace(/\s+/g, "");
+  const optionValues = (field: DetectedField): string[] =>
+    (field.options ?? []).map((option) => normalizeText(option.label || option.value).replace(/\s+/g, ""));
+  const deduped: DetectedField[] = [];
+  for (let i = 0; i < found.length; i += 1) {
+    const current = found[i]!;
+    const currentLabel = normalizedLabel(current.label);
+    let duplicate = false;
+    for (let j = 0; j < found.length; j += 1) {
+      if (i === j) continue;
+      const other = found[j]!;
+      const otherLabel = normalizedLabel(other.label);
+      if (!otherLabel || currentLabel === otherLabel) continue;
+      if (!currentLabel.startsWith(otherLabel)) continue;
+      const suffix = currentLabel.slice(otherLabel.length);
+      if (!suffix) continue;
+      const values = [...optionValues(current), ...optionValues(other)];
+      if (values.some((value) => value && (value === suffix || value.includes(suffix) || suffix.includes(value)))) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (!duplicate) deduped.push(current);
+  }
+  found.splice(0, found.length, ...deduped);
 
   // Custom combobox options only exist while the menu is open. Open each one
   // briefly to read its choices, then close it again without changing state.
