@@ -269,7 +269,7 @@ export function getApplication(jobId: string): Promise<RequestResult<Application
 
 export function saveApplication(
   jobId: string,
-  input: { status?: string; documentId?: string | null; appliedAt?: string | null; notes?: string | null },
+  input: { status?: string; documentId?: string | null; appliedAt?: string | null; interviewAt?: string | null; followUpAt?: string | null; notes?: string | null },
 ): Promise<RequestResult<ApplicationDto>> {
   return authed<ApplicationDto>(`/applications/job/${encodeURIComponent(jobId)}`, {
     method: "PUT",

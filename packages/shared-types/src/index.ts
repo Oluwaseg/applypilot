@@ -99,6 +99,8 @@ export interface ApplicationDto {
   documentId: string | null;
   status: string;
   appliedAt: string | null;
+  interviewAt: string | null;
+  followUpAt: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;

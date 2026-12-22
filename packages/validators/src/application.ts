@@ -6,6 +6,8 @@ export const ApplicationUpdateSchema = z.object({
     .optional(),
   documentId: z.string().min(1).nullable().optional(),
   appliedAt: z.string().datetime().nullable().optional(),
+  interviewAt: z.string().datetime().nullable().optional(),
+  followUpAt: z.string().datetime().nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
 });
 

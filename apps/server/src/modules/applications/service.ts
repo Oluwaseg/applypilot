@@ -8,6 +8,8 @@ function toDto(row: {
   documentId: string | null;
   status: string;
   appliedAt: Date | null;
+  interviewAt: Date | null;
+  followUpAt: Date | null;
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -18,6 +20,8 @@ function toDto(row: {
     documentId: row.documentId,
     status: row.status,
     appliedAt: row.appliedAt?.toISOString() ?? null,
+    interviewAt: row.interviewAt?.toISOString() ?? null,
+    followUpAt: row.followUpAt?.toISOString() ?? null,
     notes: row.notes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -38,6 +42,8 @@ export async function upsertApplication(
     status?: string;
     documentId?: string | null;
     appliedAt?: string | null;
+    interviewAt?: string | null;
+    followUpAt?: string | null;
     notes?: string | null;
   },
 ): Promise<ApplicationDto> {
@@ -56,11 +62,25 @@ export async function upsertApplication(
       : status === "APPLIED"
         ? existing?.appliedAt ?? new Date()
         : existing?.appliedAt ?? null;
+  const interviewAt =
+    input.interviewAt !== undefined
+      ? input.interviewAt
+        ? new Date(input.interviewAt)
+        : null
+      : existing?.interviewAt ?? null;
+  const followUpAt =
+    input.followUpAt !== undefined
+      ? input.followUpAt
+        ? new Date(input.followUpAt)
+        : null
+      : existing?.followUpAt ?? null;
   const data = {
     status,
     documentId:
       input.documentId !== undefined ? input.documentId : existing?.documentId ?? null,
     appliedAt,
+    interviewAt,
+    followUpAt,
     notes: input.notes !== undefined ? input.notes : existing?.notes ?? null,
   };
 

@@ -41,6 +41,16 @@ export default function ApplicationsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("all");
 
+  function isFollowUp(app: ApplicationDto | undefined): boolean {
+    if (!app) return false;
+    const now = Date.now();
+    if (app.followUpAt) return new Date(app.followUpAt).getTime() <= now;
+    if (app.status === "APPLIED" && app.appliedAt) {
+      return now - new Date(app.appliedAt).getTime() >= 7 * 24 * 60 * 60 * 1000;
+    }
+    return false;
+  }
+
   const load = useCallback(async () => {
     setBusy("load");
     setError(null);
@@ -71,21 +81,36 @@ export default function ApplicationsPanel() {
     void load();
   }, [load]);
 
-  async function handleStatus(jobId: string, status: string) {
+  async function handleUpdate(jobId: string, patch: Partial<ApplicationDto>) {
     setError(null);
-    const result = await saveApplication(jobId, { status });
+    const result = await saveApplication(jobId, {
+      status: patch.status,
+      appliedAt: patch.appliedAt,
+      interviewAt: patch.interviewAt,
+      followUpAt: patch.followUpAt,
+      notes: patch.notes,
+    });
     if (!result.ok || !result.data) {
-      setError(result.error ?? "Could not update status.");
+      setError(result.error ?? "Could not update application.");
       return;
     }
     setApps((current) => ({ ...current, [jobId]: result.data! }));
   }
 
   const visible = jobs.filter((job) => {
+    const app = apps[job.id];
     if (filter === "all") return true;
-    const status = apps[job.id]?.status ?? "SAVED";
+    if (filter === "followup") return isFollowUp(app);
+    const status = app?.status ?? "SAVED";
     return status === filter;
   });
+
+  const summary = jobs.reduce<Record<string, number>>((acc, job) => {
+    const status = apps[job.id]?.status ?? "SAVED";
+    acc[status] = (acc[status] ?? 0) + 1;
+    return acc;
+  }, {});
+  const followUpCount = jobs.filter((job) => isFollowUp(apps[job.id])).length;
 
   return (
     <section className="card" id="applications">
@@ -99,6 +124,17 @@ export default function ApplicationsPanel() {
         </div>
         <span className="count-pill">{jobs.length} jobs</span>
       </header>
+
+      <div className="summary-row">
+        {STATUS_OPTIONS.map((status) => (
+          <span key={status} className="summary-chip">
+            {STATUS_LABEL[status]}: {summary[status] ?? 0}
+          </span>
+        ))}
+        {followUpCount > 0 && (
+          <span className="summary-chip followup">Follow up: {followUpCount}</span>
+        )}
+      </div>
 
       <div className="filter-row">
         <button
@@ -118,6 +154,15 @@ export default function ApplicationsPanel() {
             {STATUS_LABEL[status]}
           </button>
         ))}
+        {followUpCount > 0 && (
+          <button
+            type="button"
+            className={`filter-chip${filter === "followup" ? " active" : ""}`}
+            onClick={() => setFilter("followup")}
+          >
+            Needs follow-up ({followUpCount})
+          </button>
+        )}
       </div>
 
       {busy === "load" ? (
@@ -156,7 +201,7 @@ export default function ApplicationsPanel() {
                   </a>
                   <select
                     value={status}
-                    onChange={(event) => void handleStatus(job.id, event.target.value)}
+                    onChange={(event) => void handleUpdate(job.id, { status: event.target.value })}
                     aria-label={`Status for ${job.title}`}
                   >
                     {STATUS_OPTIONS.map((option) => (
@@ -165,7 +210,37 @@ export default function ApplicationsPanel() {
                       </option>
                     ))}
                   </select>
+                  <label className="date-field">
+                    Interview
+                    <input
+                      type="date"
+                      value={app?.interviewAt ? app.interviewAt.slice(0, 10) : ""}
+                      onChange={(event) =>
+                        void handleUpdate(job.id, {
+                          interviewAt: event.target.value ? `${event.target.value}T00:00:00.000Z` : null,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="date-field">
+                    Follow up
+                    <input
+                      type="date"
+                      value={app?.followUpAt ? app.followUpAt.slice(0, 10) : ""}
+                      onChange={(event) =>
+                        void handleUpdate(job.id, {
+                          followUpAt: event.target.value ? `${event.target.value}T00:00:00.000Z` : null,
+                        })
+                      }
+                    />
+                  </label>
                 </div>
+                <textarea
+                  className="app-notes"
+                  placeholder="Notes (interviewer, next step, etc.)"
+                  defaultValue={app?.notes ?? ""}
+                  onBlur={(event) => void handleUpdate(job.id, { notes: event.target.value || null })}
+                />
               </li>
             );
           })}
