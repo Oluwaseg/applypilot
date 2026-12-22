@@ -5,6 +5,8 @@ import { assertDirectory } from "../../lib/directory.js";
 import { hashToken, hashesMatch } from "../../lib/token.js";
 import { badRequest, unauthorized } from "../../lib/errors.js";
 import { toWorkspaceDto } from "./dto.js";
+import { captureJob } from "../jobs/service.js";
+import { upsertApplication } from "../applications/service.js";
 
 /**
  * Registers the workspace for a Chrome profile. Idempotent: the same token
@@ -136,4 +138,114 @@ export async function setSavedAnswers(
     update: { answersJson: json },
   });
   return answers;
+}
+
+export async function exportWorkspace(workspaceId: string): Promise<Record<string, unknown>> {
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    include: { settings: true, jobs: true, applications: true },
+  });
+  if (!workspace) throw new Error("Workspace not found");
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: workspace.settings
+      ? {
+          dailyLimit: workspace.settings.dailyLimit,
+          requireApproval: workspace.settings.requireApproval,
+          aiEnabled: workspace.settings.aiEnabled,
+          matchThreshold: workspace.settings.matchThreshold,
+          timezone: workspace.settings.timezone,
+        }
+      : null,
+    answers: parseAnswers(workspace.settings?.answersJson),
+    jobs: workspace.jobs.map((job) => ({
+      id: job.id,
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      employmentType: job.employmentType,
+      url: job.url,
+      canonicalUrl: job.canonicalUrl,
+      externalJobId: job.externalJobId,
+      source: job.source,
+      descriptionText: job.descriptionText,
+      capturedAt: job.capturedAt.toISOString(),
+    })),
+    applications: workspace.applications.map((application) => ({
+      jobId: application.jobId,
+      status: application.status,
+      appliedAt: application.appliedAt?.toISOString() ?? null,
+      interviewAt: application.interviewAt?.toISOString() ?? null,
+      followUpAt: application.followUpAt?.toISOString() ?? null,
+      notes: application.notes,
+    })),
+  };
+}
+
+export async function importWorkspace(
+  workspaceId: string,
+  input: Record<string, unknown>,
+): Promise<{ jobs: number; applications: number }> {
+  const settings = input.settings as Record<string, unknown> | null | undefined;
+  if (settings && typeof settings === "object") {
+    await updateSettings(workspaceId, {
+      dailyLimit: typeof settings.dailyLimit === "number" ? settings.dailyLimit : undefined,
+      requireApproval:
+        typeof settings.requireApproval === "boolean" ? settings.requireApproval : undefined,
+      aiEnabled: typeof settings.aiEnabled === "boolean" ? settings.aiEnabled : undefined,
+      matchThreshold:
+        typeof settings.matchThreshold === "number" ? settings.matchThreshold : undefined,
+      timezone: typeof settings.timezone === "string" ? settings.timezone : undefined,
+    });
+  }
+  const answers = input.answers as SavedAnswers | null | undefined;
+  if (answers && typeof answers === "object") {
+    await setSavedAnswers(workspaceId, { ...EMPTY_ANSWERS, ...answers });
+  }
+
+  const jobs = Array.isArray(input.jobs) ? input.jobs : [];
+  const jobIdMap = new Map<string, string>();
+  let importedJobs = 0;
+  for (const raw of jobs) {
+    if (!raw || typeof raw !== "object") continue;
+    const job = raw as Record<string, unknown>;
+    if (typeof job.title !== "string" || typeof job.company !== "string" || typeof job.url !== "string") {
+      continue;
+    }
+    const result = await captureJob(workspaceId, {
+      title: job.title,
+      company: job.company,
+      url: job.url,
+      location: typeof job.location === "string" ? job.location : null,
+      employmentType: typeof job.employmentType === "string" ? job.employmentType : null,
+      descriptionText: typeof job.descriptionText === "string" ? job.descriptionText : "",
+      externalJobId: typeof job.externalJobId === "string" ? job.externalJobId : null,
+      source: (job.source === "greenhouse" || job.source === "generic" || job.source === "manual"
+        ? job.source
+        : "manual") as "greenhouse" | "generic" | "manual",
+    });
+    if (typeof job.id === "string") jobIdMap.set(job.id, result.job.id);
+    importedJobs += 1;
+  }
+
+  const applications = Array.isArray(input.applications) ? input.applications : [];
+  let importedApplications = 0;
+  for (const raw of applications) {
+    if (!raw || typeof raw !== "object") continue;
+    const application = raw as Record<string, unknown>;
+    const oldJobId = typeof application.jobId === "string" ? application.jobId : "";
+    const newJobId = jobIdMap.get(oldJobId);
+    if (!newJobId) continue;
+    await upsertApplication(workspaceId, newJobId, {
+      status: typeof application.status === "string" ? application.status : undefined,
+      appliedAt: typeof application.appliedAt === "string" ? application.appliedAt : null,
+      interviewAt: typeof application.interviewAt === "string" ? application.interviewAt : null,
+      followUpAt: typeof application.followUpAt === "string" ? application.followUpAt : null,
+      notes: typeof application.notes === "string" ? application.notes : null,
+    });
+    importedApplications += 1;
+  }
+
+  return { jobs: importedJobs, applications: importedApplications };
 }

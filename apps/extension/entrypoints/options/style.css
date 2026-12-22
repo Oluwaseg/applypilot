@@ -806,3 +806,5 @@ select {
 .app-notes { width: 100%; min-height: 52px; margin-top: 8px; font-size: 12px; }
 .date-field { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
 .date-field input { height: 28px; font-size: 12px; }
+
+.backup-actions { display: flex; gap: 8px; align-items: center; }

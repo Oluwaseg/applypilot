@@ -10,7 +10,9 @@ import { WORKSPACE_TOKEN_HEADER } from "@applypilot/constants";
 import { requireWorkspace } from "../../middleware/workspace.js";
 import { badRequest } from "../../lib/errors.js";
 import {
+  exportWorkspace,
   getSavedAnswers,
+  importWorkspace,
   registerWorkspace,
   setRootPath,
   setSavedAnswers,
@@ -70,6 +72,22 @@ workspacesRouter.put("/me/settings", requireWorkspace, async (req, res, next) =>
   try {
     const body = WorkspaceSettingsUpdateSchema.parse(req.body ?? {});
     res.json(await updateSettings(req.workspace!.id, body));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.get("/me/export", requireWorkspace, async (req, res, next) => {
+  try {
+    res.json(await exportWorkspace(req.workspace!.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+workspacesRouter.post("/me/import", requireWorkspace, async (req, res, next) => {
+  try {
+    res.json(await importWorkspace(req.workspace!.id, (req.body ?? {}) as Record<string, unknown>));
   } catch (error) {
     next(error);
   }

@@ -267,6 +267,17 @@ export function getApplication(jobId: string): Promise<RequestResult<Application
   return authed<ApplicationDto>(`/applications/job/${encodeURIComponent(jobId)}`, { method: "GET" });
 }
 
+export function exportWorkspaceData(): Promise<RequestResult<Record<string, unknown>>> {
+  return authed<Record<string, unknown>>("/workspaces/me/export", { method: "GET" });
+}
+
+export function importWorkspaceData(data: Record<string, unknown>): Promise<RequestResult<{ jobs: number; applications: number }>> {
+  return authed<{ jobs: number; applications: number }>("/workspaces/me/import", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
 export function saveApplication(
   jobId: string,
   input: { status?: string; documentId?: string | null; appliedAt?: string | null; interviewAt?: string | null; followUpAt?: string | null; notes?: string | null },

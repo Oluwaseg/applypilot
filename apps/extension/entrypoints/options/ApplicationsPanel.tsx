@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ApplicationDto, DocumentDto, JobDto } from "@applypilot/shared-types";
 import {
+  exportWorkspaceData,
+  importWorkspaceData,
   listApplications,
   listDocuments,
   listJobs,
@@ -40,6 +42,8 @@ export default function ApplicationsPanel() {
   const [busy, setBusy] = useState<string | null>("load");
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("all");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
   function isFollowUp(app: ApplicationDto | undefined): boolean {
     if (!app) return false;
@@ -97,6 +101,45 @@ export default function ApplicationsPanel() {
     setApps((current) => ({ ...current, [jobId]: result.data! }));
   }
 
+  async function handleExport() {
+    setBackupBusy(true);
+    setBackupMessage(null);
+    const result = await exportWorkspaceData();
+    setBackupBusy(false);
+    if (!result.ok || !result.data) {
+      setBackupMessage(result.error ?? "Could not export data.");
+      return;
+    }
+    const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `applypilot-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setBackupMessage("Backup downloaded.");
+  }
+
+  async function handleImportFile(file: File) {
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text) as Record<string, unknown>;
+      const result = await importWorkspaceData(data);
+      if (!result.ok || !result.data) {
+        setBackupMessage(result.error ?? "Could not import data.");
+        return;
+      }
+      setBackupMessage(`Imported ${result.data.jobs} jobs and ${result.data.applications} applications.`);
+      await load();
+    } catch {
+      setBackupMessage("The selected file is not valid JSON.");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
   const visible = jobs.filter((job) => {
     const app = apps[job.id];
     if (filter === "all") return true;
@@ -123,6 +166,24 @@ export default function ApplicationsPanel() {
           </p>
         </div>
         <span className="count-pill">{jobs.length} jobs</span>
+        <div className="backup-actions">
+          <button type="button" className="btn btn-secondary btn-xs" onClick={() => void handleExport()} disabled={backupBusy}>
+            Export backup
+          </button>
+          <label className="btn btn-secondary btn-xs">
+            Import backup
+            <input
+              type="file"
+              accept="application/json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void handleImportFile(file);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        </div>
       </header>
 
       <div className="summary-row">
@@ -246,6 +307,8 @@ export default function ApplicationsPanel() {
           })}
         </ul>
       )}
+
+      {backupMessage && <p className="muted small note-line">{backupMessage}</p>}
 
       {error && (
         <p className="error-note" role="alert">
