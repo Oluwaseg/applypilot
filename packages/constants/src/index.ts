@@ -41,7 +41,12 @@ export const STORAGE_KEYS = {
   apiOrigin: "ap.apiOrigin",
   lastJobId: "ap.lastJobId",
   launcherPosition: "ap.launcherPosition",
+  launcherHiddenAll: "ap.launcherHiddenAll",
+  launcherHiddenDomains: "ap.launcherHiddenDomains",
 } as const;
+
+/** Session storage prefix for "Hide until next visit" (one key per host). */
+export const LAUNCHER_SESSION_HIDDEN_PREFIX = "ap.launcherHidden:";
 
 export const MESSAGES = {
   getStatus: "workspace/get-status",

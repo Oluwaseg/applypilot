@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APP_NAME, MESSAGES } from "@applypilot/constants";
+import { APP_NAME, MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
 import type { StatusResponse } from "@applypilot/shared-types";
 
 import { APP_LOGO_DATA_URI } from "../../lib/brand";
@@ -105,6 +105,26 @@ export default function App() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [launcherHidden, setLauncherHidden] = useState(false);
+
+  useEffect(() => {
+    chrome.storage.local
+      .get([STORAGE_KEYS.launcherHiddenAll, STORAGE_KEYS.launcherHiddenDomains])
+      .then((stored) => {
+        const all = stored[STORAGE_KEYS.launcherHiddenAll] === true;
+        const domains = stored[STORAGE_KEYS.launcherHiddenDomains];
+        setLauncherHidden(all || (Array.isArray(domains) && domains.length > 0));
+      })
+      .catch(() => {});
+  }, []);
+
+  async function showLauncherAgain(): Promise<void> {
+    await chrome.storage.local.remove([
+      STORAGE_KEYS.launcherHiddenAll,
+      STORAGE_KEYS.launcherHiddenDomains,
+    ]);
+    setLauncherHidden(false);
+  }
 
   async function refresh() {
     setError(null);
@@ -231,6 +251,23 @@ export default function App() {
                 </span>
               </button>
             </section>
+
+            {launcherHidden && (
+              <section className="quick" aria-label="Floating button">
+                <button type="button" className="quick-row" onClick={() => void showLauncherAgain()}>
+                  <span className="quick-icon">
+                    <Icon name="screen" />
+                  </span>
+                  <span className="quick-copy">
+                    <strong>Show assistant button again</strong>
+                    <small>Turn the floating button back on for job pages</small>
+                  </span>
+                  <span className="quick-arrow">
+                    <Icon name="chevron" />
+                  </span>
+                </button>
+              </section>
+            )}
 
             <p className="popup-tip">
               <Icon name="info" />

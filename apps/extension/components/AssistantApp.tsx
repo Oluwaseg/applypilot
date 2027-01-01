@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { APP_NAME, MESSAGES, STORAGE_KEYS } from "@applypilot/constants";
+import {
+  APP_NAME,
+  LAUNCHER_SESSION_HIDDEN_PREFIX,
+  MESSAGES,
+  STORAGE_KEYS,
+} from "@applypilot/constants";
 import type {
   ApplicationDto,
   AutofillPlanDto,
@@ -121,11 +126,13 @@ type IconName =
   | "alert"
   | "briefcase"
   | "check"
+  | "clock"
   | "close"
   | "file"
   | "info"
   | "pin"
   | "refresh"
+  | "settings"
   | "shield"
   | "sparkles"
   | "trash";
@@ -214,18 +221,93 @@ function Icon({ name }: { name: IconName }) {
           <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
         </svg>
       );
+    case "clock":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+        </svg>
+      );
   }
+}
+
+function companyHue(name: string): number {
+  let sum = 0;
+  for (const char of name) sum = (sum + char.charCodeAt(0)) % 360;
+  return sum;
 }
 
 export default function AssistantApp() {
   const [open, setOpen] = useState(false);
   const [formDetected, setFormDetected] = useState(false);
+  const [hiddenAll, setHiddenAll] = useState(false);
+  const [hiddenDomains, setHiddenDomains] = useState<string[]>([]);
+  const [hiddenForVisit, setHiddenForVisit] = useState(false);
+
+  const host = typeof location !== "undefined" ? location.hostname : "";
+  const sessionHiddenKey = `${LAUNCHER_SESSION_HIDDEN_PREFIX}${host}`;
 
   useEffect(() => {
     const handler = () => setOpen(true);
     window.addEventListener("applypilot:open", handler);
     return () => window.removeEventListener("applypilot:open", handler);
   }, []);
+
+  // Close the panel with Escape, back to the floating button.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
+  // Load the "hide button" choices so a hidden launcher stays hidden.
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(sessionHiddenKey) === "1") setHiddenForVisit(true);
+    } catch {
+      // Some pages block session storage.
+    }
+    void storageGet([
+      STORAGE_KEYS.launcherHiddenAll,
+      STORAGE_KEYS.launcherHiddenDomains,
+    ]).then((stored) => {
+      if (stored[STORAGE_KEYS.launcherHiddenAll] === true) setHiddenAll(true);
+      const domains = stored[STORAGE_KEYS.launcherHiddenDomains];
+      if (Array.isArray(domains)) {
+        setHiddenDomains(domains.filter((item): item is string => typeof item === "string"));
+      }
+    });
+    const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== "local") return;
+      if (STORAGE_KEYS.launcherHiddenAll in changes) {
+        setHiddenAll(changes[STORAGE_KEYS.launcherHiddenAll]?.newValue === true);
+      }
+      if (STORAGE_KEYS.launcherHiddenDomains in changes) {
+        const next = changes[STORAGE_KEYS.launcherHiddenDomains]?.newValue;
+        setHiddenDomains(
+          Array.isArray(next) ? next.filter((item): item is string => typeof item === "string") : [],
+        );
+      }
+    };
+    chrome.storage.onChanged.addListener(onStorage);
+    return () => {
+      try {
+        chrome.storage.onChanged.removeListener(onStorage);
+      } catch {
+        // The extension context may already be invalidated after a reload.
+      }
+    };
+  }, [sessionHiddenKey]);
   const [pos, setPos] = useState<LauncherPos | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const draggedRef = useRef(false);
@@ -274,8 +356,8 @@ export default function AssistantApp() {
       const value = stored[STORAGE_KEYS.launcherPosition] as LauncherPos | undefined;
       if (value && typeof value.left === "number" && typeof value.top === "number") {
         const el = launcherRef.current;
-        const width = el?.offsetWidth ?? 110;
-        const height = el?.offsetHeight ?? 40;
+        const width = el?.offsetWidth ?? 50;
+        const height = el?.offsetHeight ?? 50;
         setPos(clampLauncher(value.left, value.top, width, height));
       }
     });
@@ -813,36 +895,90 @@ export default function AssistantApp() {
           ? "Profile not set up"
           : "Token not recognised";
   const gateCount = requiredGaps.length + (fileFailed ? 1 : 0);
+  const launcherHidden =
+    hiddenForVisit || hiddenAll || (host.length > 0 && hiddenDomains.includes(host));
+
+  function hideForVisit(): void {
+    try {
+      window.sessionStorage.setItem(sessionHiddenKey, "1");
+    } catch {
+      // Some pages block session storage.
+    }
+    setOpen(false);
+    setHiddenForVisit(true);
+  }
+
+  function hideOnDomain(): void {
+    const next = host && !hiddenDomains.includes(host) ? [...hiddenDomains, host] : hiddenDomains;
+    setHiddenDomains(next);
+    setOpen(false);
+    void storageSet({ [STORAGE_KEYS.launcherHiddenDomains]: next });
+  }
+
+  function hideEverywhere(): void {
+    setHiddenAll(true);
+    setOpen(false);
+    void storageSet({ [STORAGE_KEYS.launcherHiddenAll]: true });
+  }
 
   return (
     <div className="ap-root">
       <style>{PANEL_STYLES}</style>
 
-      {!open && formDetected && (
-        <button
-          ref={launcherRef}
-          type="button"
-          className={`ap-launcher${pos ? " ap-placed" : ""}`}
+      {!open && formDetected && !launcherHidden && (
+        <div
+          className={`ap-launcher-area${pos ? " ap-placed" : ""}`}
           style={pos ? { left: pos.left, top: pos.top } : undefined}
-          onPointerDown={onLauncherPointerDown}
-          onPointerMove={onLauncherPointerMove}
-          onPointerUp={onLauncherPointerUp}
-          onPointerCancel={onLauncherPointerUp}
-          onClick={() => {
-            if (draggedRef.current) {
-              draggedRef.current = false;
-              return;
-            }
-            setOpen(true);
-          }}
-          title={`Open ${APP_NAME} (drag to move)`}
-          aria-label={`Open ${APP_NAME}`}
         >
-          <span className="ap-launcher-mark" aria-hidden="true">
-            <img src={APP_LOGO_DATA_URI} alt="" />
-          </span>
-          <span>{APP_NAME}</span>
-        </button>
+          <button
+            ref={launcherRef}
+            type="button"
+            className="ap-launcher"
+            onPointerDown={onLauncherPointerDown}
+            onPointerMove={onLauncherPointerMove}
+            onPointerUp={onLauncherPointerUp}
+            onPointerCancel={onLauncherPointerUp}
+            onClick={() => {
+              if (draggedRef.current) {
+                draggedRef.current = false;
+                return;
+              }
+              setOpen(true);
+            }}
+            title={`Open ${APP_NAME} (drag to move)`}
+            aria-label={`Open ${APP_NAME}`}
+          >
+            <span className="ap-launcher-mark" aria-hidden="true">
+              <img src={APP_LOGO_DATA_URI} alt="" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="ap-launcher-x"
+            onClick={hideForVisit}
+            title="Hide until next visit"
+            aria-label="Hide until next visit"
+          >
+            <Icon name="close" />
+          </button>
+          <div className="ap-launcher-menu" aria-label={`Hide ${APP_NAME}`}>
+            <div className="ap-launcher-menu-card">
+              <button type="button" className="ap-launcher-menu-item" onClick={hideForVisit}>
+                Hide until next visit
+              </button>
+              <button type="button" className="ap-launcher-menu-item" onClick={hideOnDomain}>
+                Hide on this domain
+              </button>
+              <button
+                type="button"
+                className="ap-launcher-menu-item ap-danger"
+                onClick={hideEverywhere}
+              >
+                Hide on all websites
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {open && (
@@ -868,15 +1004,27 @@ export default function AssistantApp() {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              className="ap-icon-btn"
-              onClick={() => setOpen(false)}
-              title="Close"
-              aria-label="Close"
-            >
-              <Icon name="close" />
-            </button>
+            <div className="ap-head-tools">
+              <button
+                type="button"
+                className="ap-icon-btn"
+                onClick={() => void send({ type: MESSAGES.openSettings })
+                  .catch(() => undefined)}
+                title="Settings"
+                aria-label="Settings"
+              >
+                <Icon name="settings" />
+              </button>
+              <button
+                type="button"
+                className="ap-icon-btn ap-icon-btn-close"
+                onClick={() => setOpen(false)}
+                title="Close"
+                aria-label="Close"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
           </header>
 
           <div className="ap-body">
@@ -939,33 +1087,56 @@ export default function AssistantApp() {
 
             {jobId && job && (
               <section className="ap-job">
-                <div className="ap-job-head">
-                  <span className="ap-eyebrow">
-                    <span className="ap-job-dot" />
-                    Current application
-                  </span>
-                  {application && (
+                <div className="ap-job-top">
+                  <div className="ap-job-co">
+                    <div
+                      className="ap-co-avatar"
+                      aria-hidden="true"
+                      style={{
+                        background: `linear-gradient(135deg, hsl(${companyHue(job.company)} 68% 44%), hsl(${(companyHue(job.company) + 36) % 360} 72% 56%))`,
+                      }}
+                    >
+                      {job.company.trim().charAt(0).toUpperCase() || "J"}
+                    </div>
+                    <div className="ap-co-text">
+                      <strong className="ap-co-name">{job.company}</strong>
+                      <span className="ap-co-sub">
+                        {job.location ?? "Location not listed"}
+                      </span>
+                    </div>
+                  </div>
+                  {selected ? (
+                    <div
+                      className={`ap-ring ${selected.band.toLowerCase()}`}
+                      style={
+                        {
+                          "--pct": Math.max(0, Math.min(100, selected.score)),
+                        } as React.CSSProperties
+                      }
+                      title={`Resume match ${selected.score.toFixed(1)} out of 100`}
+                    >
+                      <span className="ap-ring-label">{Math.round(selected.score)}%</span>
+                    </div>
+                  ) : application ? (
                     <span className={`ap-app-pill ${application.status.toLowerCase()}`}>
                       {application.status.toLowerCase()}
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 <h1 className="ap-job-title">{job.title}</h1>
                 <div className="ap-job-meta">
                   <span className="ap-meta-item">
                     <Icon name="briefcase" />
-                    {job.company}
+                    {job.source.toLowerCase()}
                   </span>
-                  {job.location && (
-                    <span className="ap-meta-item">
-                      <Icon name="pin" />
-                      {job.location}
-                    </span>
-                  )}
+                  <span className="ap-meta-item">
+                    <Icon name="clock" />
+                    Captured {new Date(job.capturedAt).toLocaleDateString()}
+                  </span>
                 </div>
                 <div className="ap-job-foot">
                   <label className="ap-job-status-label" htmlFor="ap-app-status">
-                    Status
+                    Application status
                   </label>
                   <div className="ap-select-wrap ap-select-sm">
                     <select
@@ -989,6 +1160,47 @@ export default function AssistantApp() {
                   <p className="ap-hint">Applied on {new Date(application.appliedAt).toLocaleDateString()}</p>
                 )}
               </section>
+            )}
+
+            {selected && !plan && !tailorResult && (
+              <div className="ap-actions">
+                <button
+                  type="button"
+                  className="ap-btn ap-btn-primary ap-btn-lg ap-action-main"
+                  onClick={() => void scan()}
+                  disabled={busy !== null}
+                >
+                  {busy === "scan" ? (
+                    <>
+                      <span className="ap-spinner" />
+                      Reading the form…
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="sparkles" />
+                      Autofill this application
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn-secondary ap-action-second"
+                  onClick={() => void tailor()}
+                  disabled={busy !== null}
+                >
+                  {busy === "tailor" ? (
+                    <>
+                      <span className="ap-spinner" />
+                      Tailoring…
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="sparkles" />
+                      Generate custom resume for this job
+                    </>
+                  )}
+                </button>
+              </div>
             )}
 
             {tailoredHistory.length > 0 && (
@@ -1021,7 +1233,12 @@ export default function AssistantApp() {
             {jobId && run && run.results.length > 0 && (
               <section className="ap-card ap-resume">
                 <div className="ap-resume-head">
-                  <span className="ap-label">Resume</span>
+                  <div className="ap-sec-title">
+                    <span className="ap-sec-icon" aria-hidden="true">
+                      <Icon name="file" />
+                    </span>
+                    <span>Resume</span>
+                  </div>
                   <div className="ap-resume-tools">
                     {selected && (
                       <span className={`ap-band ${selected.band.toLowerCase()}`}>
@@ -1171,47 +1388,6 @@ export default function AssistantApp() {
                   </button>
                 </div>
               </section>
-            )}
-
-            {selected && !plan && !tailorResult && (
-              <div className="ap-actions">
-                <button
-                  type="button"
-                  className="ap-btn ap-btn-primary ap-btn-lg ap-action-main"
-                  onClick={() => void scan()}
-                  disabled={busy !== null}
-                >
-                  {busy === "scan" ? (
-                    <>
-                      <span className="ap-spinner" />
-                      Reading the form…
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="sparkles" />
-                      Autofill this application
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="ap-btn ap-btn-secondary ap-action-second"
-                  onClick={() => void tailor()}
-                  disabled={busy !== null}
-                >
-                  {busy === "tailor" ? (
-                    <>
-                      <span className="ap-spinner" />
-                      Tailoring…
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="sparkles" />
-                      Tailor resume for this job
-                    </>
-                  )}
-                </button>
-              </div>
             )}
 
             {plan && (
